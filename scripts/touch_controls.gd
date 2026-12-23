@@ -289,7 +289,7 @@ func _touch_start(id: int, position: Vector2) -> void:
 	if (on_joystick or default_joystick_zone) and joystick_touch_id == -1:
 		joystick_touch_id = id
 		joystick_origin = position
-		joystick_center = position
+		joystick_center = get_joystick_center()
 		joystick_vector = Vector2.ZERO
 	elif look_touch_id == -1:
 		look_touch_id = id
@@ -420,7 +420,7 @@ func _layout_buttons() -> void:
 func _draw() -> void:
 	if not active or not enabled:
 		return
-	var center = joystick_center if joystick_touch_id != -1 else get_joystick_center()
+	var center = get_joystick_center()
 	draw_circle(center, joystick_radius + 10.0, Color(0.02, 0.04, 0.07, 0.48))
 	draw_arc(center, joystick_radius, 0.0, TAU, 64, Color(0.55, 0.75, 1.0, 0.72), 3.0, true)
 	var knob_center = center + joystick_vector * joystick_radius * 0.55

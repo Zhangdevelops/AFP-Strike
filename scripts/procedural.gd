@@ -347,7 +347,7 @@ static func build_first_person_hand(parent: Node3D, prefix: String, hand_positio
 	capsule(parent, prefix + "Thumb", 0.018, 0.075, hand_position + Vector3(side * 0.055, 0.015, -0.025), glove, Vector3(0, 0, side * 0.85))
 	box(parent, prefix + "KnucklePad", Vector3(0.075, 0.025, 0.045), hand_position + Vector3(side * 0.025, 0.052, -0.035), accent)
 
-static func build_weapon(index: int, first_person: bool = false, optic: String = "") -> Node3D:
+static func build_weapon(index: int, first_person: bool = false, optic: String = "", enemy_style: bool = false) -> Node3D:
 	var data = weapon_data()[clampi(index, 0, weapon_data().size() - 1)]
 	var kind = data.kind
 	var root = Node3D.new()
@@ -383,11 +383,11 @@ static func build_weapon(index: int, first_person: bool = false, optic: String =
 		box(root, "MuzzleVent" + str(side), Vector3(0.014, 0.018, 0.045), Vector3(side * 0.026, 0.018, barrel_z - barrel_length * 0.5), dark)
 	cylinder(root, "GasBlock", 0.032, 0.07, Vector3(0, 0.018, barrel_z + barrel_length * 0.30), metal, Vector3(PI * 0.5, 0, 0), 10)
 	var handguard_z = -length * 0.34
-	var handguard_mat = wood if kind == "ak" else polymer
+	var handguard_mat = wood if kind == "ak" or enemy_style else polymer
 	trimmed_box(root, "Handguard", Vector3(0.105, 0.095, length * 0.30), Vector3(0, -0.005, handguard_z), handguard_mat, dark)
 	for side in [-1, 1]:
 		box(root, "HandguardRib" + str(side), Vector3(0.012, 0.07, length * 0.25), Vector3(side * 0.058, -0.005, handguard_z), dark)
-	var magazine_mat = wood if kind == "ak" else dark
+	var magazine_mat = wood if kind == "ak" or enemy_style else dark
 	var magazine_rotation = -0.22 if kind == "ak" else -0.08
 	box(root, "Magazine", Vector3(0.085, 0.25 if kind != "shotgun" else 0.08, 0.11), Vector3(0, -0.17, 0.025), magazine_mat, false, Vector3(magazine_rotation, 0, 0))
 	box(root, "Grip", Vector3(0.075, 0.19, 0.09), Vector3(0, -0.14, 0.19), polymer, false, Vector3(-0.25, 0, 0))
@@ -468,17 +468,95 @@ static func build_weapon(index: int, first_person: bool = false, optic: String =
 		root.scale = Vector3(0.60, 0.60, 0.60)
 	return root
 
+static func build_enemy_head(parent: Node3D, variant: int, skin: Material, dark: Material, cloth: Material, metal: Material) -> void:
+	sphere(parent, "Head", 0.18, Vector3(0, 1.72, 0), skin, Vector3(0.9, 1.05, 0.9))
+	if variant == 1:
+		cylinder(parent, "Cap", 0.19, 0.08, Vector3(0, 1.90, 0.01), cloth, Vector3.ZERO, 16)
+		box(parent, "CapBrim", Vector3(0.34, 0.035, 0.13), Vector3(0, 1.86, -0.12), cloth)
+		box(parent, "Beard", Vector3(0.20, 0.12, 0.035), Vector3(0, 1.62, -0.17), dark)
+		box(parent, "EyeStrip", Vector3(0.24, 0.045, 0.025), Vector3(0, 1.76, -0.18), skin)
+		for side in [-1, 1]:
+			box(parent, "Eye" + str(side), Vector3(0.035, 0.018, 0.012), Vector3(side * 0.055, 1.76, -0.197), dark)
+		return
+	sphere(parent, "HeadCover", 0.19, Vector3(0, 1.76, 0.025), cloth, Vector3(1.0, 0.95, 1.0))
+	box(parent, "FaceMask", Vector3(0.25, 0.16, 0.035), Vector3(0, 1.64, -0.17), cloth)
+	if variant == 2:
+		box(parent, "Sunglasses", Vector3(0.27, 0.065, 0.03), Vector3(0, 1.75, -0.195), dark)
+		box(parent, "GoggleBridge", Vector3(0.055, 0.025, 0.025), Vector3(0, 1.75, -0.215), metal)
+	else:
+		box(parent, "EyeStrip", Vector3(0.25, 0.055, 0.025), Vector3(0, 1.75, -0.19), skin)
+		for side in [-1, 1]:
+			box(parent, "Eye" + str(side), Vector3(0.035, 0.018, 0.012), Vector3(side * 0.055, 1.75, -0.207), dark)
+	box(parent, "HeadWrapBand", Vector3(0.36, 0.035, 0.05), Vector3(0, 1.84, -0.12), cloth)
+
+static func build_ally_head(parent: Node3D, variant: int, skin: Material, dark: Material, metal: Material) -> void:
+	sphere(parent, "Head", 0.18, Vector3(0, 1.72, 0), skin, Vector3(0.9, 1.05, 0.9))
+	sphere(parent, "Balaclava", 0.185, Vector3(0, 1.75, 0.025), dark, Vector3(1.0, 0.95, 1.0))
+	box(parent, "FaceMask", Vector3(0.25, 0.14, 0.035), Vector3(0, 1.63, -0.17), dark)
+	box(parent, "EyeStrip", Vector3(0.24, 0.05, 0.025), Vector3(0, 1.75, -0.19), skin)
+	for side in [-1, 1]:
+		box(parent, "Eye" + str(side), Vector3(0.035, 0.018, 0.012), Vector3(side * 0.055, 1.75, -0.207), dark)
+	sphere(parent, "Helmet", 0.205, Vector3(0, 1.85, 0.02), dark, Vector3(1.0, 0.62, 1.0))
+	torus(parent, "HelmetRim", 0.18, 0.215, Vector3(0, 1.76, 0.02), dark)
+	box(parent, "HelmetRail", Vector3(0.34, 0.045, 0.08), Vector3(0, 1.87, -0.19), metal)
+	box(parent, "NVGBracket", Vector3(0.12, 0.06, 0.05), Vector3(0, 1.86, -0.20), dark)
+	cylinder(parent, "NVGMount", 0.035, 0.12, Vector3(0, 1.89, -0.22), metal, Vector3(PI * 0.5, 0, 0), 10)
+	for side in [-1, 1]:
+		box(parent, "HelmetSideRail" + str(side), Vector3(0.035, 0.08, 0.16), Vector3(side * 0.19, 1.84, -0.02), metal)
+	if variant == 1:
+		cylinder(parent, "MaskFilter", 0.045, 0.07, Vector3(0, 1.62, -0.23), metal, Vector3(PI * 0.5, 0, 0), 10)
+
+static func build_team_gear(parent: Node3D, team: int, variant: int, uniform: Material, vest: Material) -> void:
+	for side in [-1, 1]:
+		box(parent, "VestStrap" + str(side), Vector3(0.065, 0.30, 0.045), Vector3(side * 0.22, 1.40, -0.20), vest)
+	if team == 0:
+		var blue = material(color("#123c78"))
+		var red = material(color("#a92832"))
+		var yellow = material(color("#e5c04a"), 0.5, 0.0, color("#6b4b10"))
+		box(parent, "PhilippineBlue", Vector3(0.12, 0.045, 0.012), Vector3(-0.20, 1.35, -0.255), blue)
+		box(parent, "PhilippineRed", Vector3(0.12, 0.045, 0.012), Vector3(-0.20, 1.30, -0.255), red)
+		box(parent, "PhilippineStar", Vector3(0.025, 0.025, 0.014), Vector3(-0.24, 1.35, -0.265), yellow)
+		return
+	if variant != 2:
+		for side in [-1, 1]:
+			box(parent, "CoatTail" + str(side), Vector3(0.27, 0.62, 0.20), Vector3(side * 0.15, 0.66, 0.12), uniform)
+	else:
+		var brass = material(color("#b58a45"), 0.35, 0.65)
+		for i in range(8):
+			box(parent, "Ammo" + str(i), Vector3(0.035, 0.055, 0.025), Vector3(-0.24 + i * 0.065, 1.00 + i * 0.035, -0.29), brass, false, Vector3(0, 0, -0.35))
+
 static func build_character(team: int, weapon_index: int) -> Node3D:
 	var root = Node3D.new()
 	root.name = "Character"
-	var uniform = textured_material(color("#46543a") if team == 0 else color("#3b3540"), color("#202a1c") if team == 0 else color("#711f28"), 2, 0.92)
-	var vest = textured_material(color("#242b25") if team == 0 else color("#211d22"), color("#111713"), 3, 0.88, 0.10)
-	var skin = material(color("#a87552") if team == 0 else color("#8d624c"), 0.9)
-	var dark = material(color("#151a1c"), 0.82)
-	var boot = material(color("#20211e"), 0.95)
+	var variant = weapon_index % 3
+	var uniform_base = color("#252b30")
+	var uniform_accent = color("#11161a")
+	var vest_base = color("#1b2226")
+	var vest_accent = color("#0c1114")
+	var pants_base = color("#3d4642")
+	var pants_accent = color("#151c1a")
+	var skin_color = color("#8a5a3c")
+	var uniform_kind = 2
+	var vest_metal = 0.08
+	if team == 1:
+		uniform_base = color("#171a1c") if variant == 0 else color("#a39580")
+		uniform_accent = color("#080a0b") if variant == 0 else color("#6f6252")
+		vest_base = color("#53613b")
+		vest_accent = color("#2e3824")
+		pants_base = uniform_base
+		pants_accent = uniform_accent
+		skin_color = color("#8d624c")
+		uniform_kind = 3
+		vest_metal = 0.04
+	var uniform = textured_material(uniform_base, uniform_accent, uniform_kind, 0.92)
+	var pants = textured_material(pants_base, pants_accent, 2, 0.94)
+	var vest = textured_material(vest_base, vest_accent, 3, 0.88, vest_metal)
+	var skin = material(skin_color, 0.9)
+	var dark = material(color("#11171a"), 0.85)
+	var boot = material(color("#151817"), 0.95)
 	var metal = material(color("#59636d"), 0.32, 0.78)
-	capsule(root, "LeftLeg", 0.11, 0.72, Vector3(-0.16, 0.43, 0), uniform)
-	capsule(root, "RightLeg", 0.11, 0.72, Vector3(0.16, 0.43, 0), uniform)
+	capsule(root, "LeftLeg", 0.11, 0.72, Vector3(-0.16, 0.43, 0), pants)
+	capsule(root, "RightLeg", 0.11, 0.72, Vector3(0.16, 0.43, 0), pants)
 	box(root, "LeftBoot", Vector3(0.24, 0.18, 0.36), Vector3(-0.16, 0.10, -0.05), boot)
 	box(root, "RightBoot", Vector3(0.24, 0.18, 0.36), Vector3(0.16, 0.10, -0.05), boot)
 	box(root, "LeftSole", Vector3(0.25, 0.06, 0.38), Vector3(-0.16, 0.03, -0.05), dark)
@@ -489,9 +567,11 @@ static func build_character(team: int, weapon_index: int) -> Node3D:
 	box(root, "PlateCarrier", Vector3(0.59, 0.43, 0.37), Vector3(0, 1.18, -0.01), vest)
 	box(root, "ChestPlate", Vector3(0.42, 0.30, 0.06), Vector3(0, 1.22, -0.22), vest)
 	box(root, "BackPlate", Vector3(0.48, 0.40, 0.12), Vector3(0, 1.18, 0.20), vest)
-	box(root, "Backpack", Vector3(0.42, 0.48, 0.18), Vector3(0, 1.18, 0.30), dark)
+	if team == 0:
+		box(root, "Backpack", Vector3(0.42, 0.48, 0.18), Vector3(0, 1.18, 0.30), dark)
 	for x in [-0.18, 0, 0.18]:
-		box(root, "Pouch" + str(x), Vector3(0.14, 0.17, 0.08), Vector3(x, 1.05, -0.25), dark)
+		var pouch_size = Vector3(0.15, 0.20, 0.10) if team == 1 else Vector3(0.13, 0.16, 0.07)
+		box(root, "Pouch" + str(x), pouch_size, Vector3(x, 1.08, -0.25), vest if team == 1 else dark)
 	capsule(root, "LeftArm", 0.085, 0.58, Vector3(-0.39, 1.16, -0.08), uniform, Vector3(-0.45, 0, -0.18))
 	capsule(root, "RightArm", 0.085, 0.58, Vector3(0.39, 1.16, -0.08), uniform, Vector3(-0.65, 0, 0.18))
 	sphere(root, "LeftShoulderPad", 0.14, Vector3(-0.36, 1.35, 0), vest, Vector3(1.0, 0.65, 1.0))
@@ -503,25 +583,17 @@ static func build_character(team: int, weapon_index: int) -> Node3D:
 	box(root, "Belt", Vector3(0.58, 0.10, 0.34), Vector3(0, 0.88, 0), dark)
 	for x in [-0.20, 0, 0.20]:
 		box(root, "BeltPouch" + str(x), Vector3(0.13, 0.14, 0.07), Vector3(x, 0.88, -0.19), vest)
-	sphere(root, "Head", 0.22, Vector3(0, 1.72, 0), skin, Vector3(0.9, 1.05, 0.9))
-	sphere(root, "Helmet", 0.25, Vector3(0, 1.82, 0.02), uniform, Vector3(1.0, 0.62, 1.0))
-	torus(root, "HelmetRim", 0.22, 0.27, Vector3(0, 1.72, 0.02), uniform)
-	box(root, "HelmetRail", Vector3(0.34, 0.045, 0.08), Vector3(0, 1.84, -0.19), dark)
-	cylinder(root, "NVGMount", 0.035, 0.12, Vector3(0, 1.86, -0.22), metal, Vector3(PI * 0.5, 0, 0), 10)
-	box(root, "Visor", Vector3(0.30, 0.075, 0.035), Vector3(0, 1.73, -0.20), material(color("#172b38"), 0.18, 0.65, color("#102b45")))
-	box(root, "GoggleStrap", Vector3(0.46, 0.045, 0.05), Vector3(0, 1.74, 0.02), dark)
+	cylinder(root, "Neck", 0.085, 0.16, Vector3(0, 1.53, 0), skin, Vector3.ZERO, 12)
 	if team == 0:
-		box(root, "FlagBlue", Vector3(0.12, 0.055, 0.012), Vector3(-0.20, 1.34, -0.255), material(color("#0038a8")))
-		box(root, "FlagRed", Vector3(0.12, 0.055, 0.012), Vector3(-0.20, 1.28, -0.255), material(color("#ce1126")))
-		box(root, "FlagStar", Vector3(0.025, 0.025, 0.014), Vector3(-0.24, 1.34, -0.265), material(color("#fcd116"), 0.4, 0.0, color("#fcd116")))
+		build_ally_head(root, variant, skin, dark, metal)
 	else:
-		box(root, "Mask", Vector3(0.28, 0.16, 0.04), Vector3(0, 1.62, -0.20), dark)
-		box(root, "FactionBand", Vector3(0.20, 0.07, 0.025), Vector3(0.39, 1.30, -0.19), material(color("#8f1717"), 0.7, 0.0, color("#3d0808")))
+		build_enemy_head(root, variant, skin, dark, uniform, metal)
+	build_team_gear(root, team, variant, uniform, vest)
 	var gun_mount = Node3D.new()
 	gun_mount.name = "GunMount"
 	gun_mount.position = Vector3(0.28, 1.18, -0.38)
 	root.add_child(gun_mount)
-	var weapon = build_weapon(weapon_index, false)
+	var weapon = build_weapon(weapon_index, false, "", team == 1)
 	weapon.scale = Vector3(0.72, 0.72, 0.72)
 	gun_mount.add_child(weapon)
 	return root

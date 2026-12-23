@@ -166,8 +166,12 @@ func separation_from_allies() -> Vector3:
 		var offset = global_position - other.global_position
 		offset.y = 0.0
 		var distance = offset.length()
-		if distance > 0.01 and distance < 1.25:
-			separation += offset.normalized() * (1.25 - distance) * 1.4
+		var radius = 2.8 if other == main.player else 1.8
+		if distance < 0.01:
+			offset = Vector3.RIGHT.rotated(Vector3.UP, float(get_instance_id() % 360) * PI / 180.0)
+			distance = 0.01
+		if distance < radius:
+			separation += offset.normalized() * (radius - distance) * 1.8
 	return separation
 
 func avoid_obstacles(direction: Vector3) -> Vector3:

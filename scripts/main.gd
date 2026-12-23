@@ -695,8 +695,6 @@ func get_ai_objective(actor) -> Vector3:
 	if bomb.carrier == actor:
 		return nearest_site(actor.global_position).position
 	if bomb.carrier != null:
-		if actor.team == attack_team:
-			return bomb.carrier.global_position
 		return nearest_site(actor.global_position).position
 	if actor.team == attack_team:
 		return bomb.global_position

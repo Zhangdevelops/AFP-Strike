@@ -34,7 +34,8 @@ The pause menu includes HUD scale, color theme, weapon optic selection, and X/Y 
 - Zoom-aware ADS sensitivity and movement spread
 - Directional blood mist, droplets, gravity, and brief surface stains
 - Cinematic Forward+ lighting, shadows, fog, and color grading
-- Touch sprint and slide buttons
+- Touch sprint and slide buttons with a fixed-base, customizable joystick
+- Distinct AFP and Vesper soldier variants with tactical gear and faction markings
 - Two maps, Search & Destroy and Team Deathmatch modes
 - Six weapons with distinct handling and weapon-specific optics
 - Circular, icon-only touch buttons with customizable positions
