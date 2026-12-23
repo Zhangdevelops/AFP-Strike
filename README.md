@@ -1,2 +1,39 @@
-# AFP-Strike
-This game is new I make this game for my friends AFP STRIKE made from ai free Claude
+# AFP STRIKE — Godot Remake
+
+A self-contained Godot 4 tactical FPS with procedural 3D art, weapons, maps, physics, AI, audio, blood effects, and HUD customization.
+
+## Run
+
+1. Open `project.godot` in Godot 4.2 or newer.
+2. Press F5 to run the game.
+
+No external assets or plugins are required.
+
+## Controls
+
+- **WASD**: move
+- **Mouse**: aim
+- **Left mouse**: fire
+- **Right mouse**: aim down sights
+- **R**: reload
+- **Shift**: sprint
+- **C**: slide while sprinting
+- **Ctrl**: crouch
+- **Space**: jump
+- **E (hold)**: pick up, plant, or defuse the bomb
+- **1–6**: switch weapons
+- **H**: toggle holographic/iron sights
+- **Esc**: pause
+
+The pause menu includes HUD scale, color theme, and X/Y position controls for major HUD elements.
+
+## Remake features
+
+- GTA-style momentum movement with sprint, crouch, and slide
+- Physical reload animation with magazine movement and HUD progress
+- Zoom-aware ADS sensitivity and movement spread
+- Directional blood mist, droplets, gravity, and brief surface stains
+- Cinematic Forward+ lighting, shadows, fog, and color grading
+- Touch sprint and slide buttons
+- Two maps, Search & Destroy and Team Deathmatch modes
+- Six weapons with distinct handling
