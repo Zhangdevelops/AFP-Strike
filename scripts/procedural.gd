@@ -357,6 +357,8 @@ static func build_weapon(index: int, first_person: bool = false, optic: String =
 	var polymer = material(color("#171c20"), 0.82, 0.05)
 	var wood = textured_material(color("#70452a"), color("#3b2518"), 4, 0.72)
 	var steel = material(color("#aab4bd"), 0.24, 0.88)
+	var m4_mat = material(color("#85837d"), 0.48, 0.35)
+	var pistol_frame = textured_material(color("#b7a58a"), color("#6f6252"), 4, 0.72)
 	var length = 0.72
 	var body_height = 0.12
 	if kind == "smg":
@@ -371,7 +373,14 @@ static func build_weapon(index: int, first_person: bool = false, optic: String =
 	elif kind == "pistol":
 		length = 0.28
 		body_height = 0.09
-	trimmed_box(root, "Receiver", Vector3(0.12, body_height, length * 0.62), Vector3.ZERO, metal, dark)
+	var receiver_mat = metal
+	if kind == "ak":
+		receiver_mat = dark
+	elif kind == "m4":
+		receiver_mat = m4_mat
+	elif kind == "pistol":
+		receiver_mat = pistol_frame
+	trimmed_box(root, "Receiver", Vector3(0.12, body_height, length * 0.62), Vector3.ZERO, receiver_mat, dark)
 	box(root, "UpperRail", Vector3(0.105, 0.025, length * 0.55), Vector3(0, body_height * 0.5 + 0.018, -0.02), dark)
 	for i in range(7):
 		box(root, "RailTooth" + str(i), Vector3(0.11, 0.012, 0.018), Vector3(0, body_height * 0.5 + 0.038, -length * 0.25 + i * 0.035), steel)
@@ -383,19 +392,44 @@ static func build_weapon(index: int, first_person: bool = false, optic: String =
 		box(root, "MuzzleVent" + str(side), Vector3(0.014, 0.018, 0.045), Vector3(side * 0.026, 0.018, barrel_z - barrel_length * 0.5), dark)
 	cylinder(root, "GasBlock", 0.032, 0.07, Vector3(0, 0.018, barrel_z + barrel_length * 0.30), metal, Vector3(PI * 0.5, 0, 0), 10)
 	var handguard_z = -length * 0.34
-	var handguard_mat = wood if kind == "ak" or enemy_style else polymer
+	var handguard_mat = polymer
+	if kind == "ak" or (enemy_style and kind != "m4" and kind != "pistol"):
+		handguard_mat = wood
+	elif kind == "m4":
+		handguard_mat = m4_mat
 	trimmed_box(root, "Handguard", Vector3(0.105, 0.095, length * 0.30), Vector3(0, -0.005, handguard_z), handguard_mat, dark)
 	for side in [-1, 1]:
 		box(root, "HandguardRib" + str(side), Vector3(0.012, 0.07, length * 0.25), Vector3(side * 0.058, -0.005, handguard_z), dark)
-	var magazine_mat = wood if kind == "ak" or enemy_style else dark
-	var magazine_rotation = -0.22 if kind == "ak" else -0.08
+	if kind == "ak":
+		cylinder(root, "GasTube", 0.016, length * 0.28, Vector3(0, 0.055, handguard_z), dark, Vector3(PI * 0.5, 0, 0), 10)
+		box(root, "FrontSightBase", Vector3(0.065, 0.07, 0.055), Vector3(0, 0.055, barrel_z - barrel_length * 0.35), dark)
+	var magazine_mat = dark
+	var magazine_rotation = -0.08
+	if kind == "ak":
+		magazine_rotation = -0.22
+	elif kind == "m4":
+		magazine_rotation = -0.16
 	box(root, "Magazine", Vector3(0.085, 0.25 if kind != "shotgun" else 0.08, 0.11), Vector3(0, -0.17, 0.025), magazine_mat, false, Vector3(magazine_rotation, 0, 0))
-	box(root, "Grip", Vector3(0.075, 0.19, 0.09), Vector3(0, -0.14, 0.19), polymer, false, Vector3(-0.25, 0, 0))
+	if kind == "ak" or kind == "m4":
+		for i in range(3):
+			box(root, "MagazineRib" + str(i), Vector3(0.09, 0.018, 0.115), Vector3(0, -0.10 - i * 0.055, 0.025), metal, false, Vector3(magazine_rotation, 0, 0))
+	var grip_mat = wood if kind == "ak" else polymer
+	box(root, "Grip", Vector3(0.075, 0.19, 0.09), Vector3(0, -0.14, 0.19), grip_mat, false, Vector3(-0.25, 0, 0))
 	torus(root, "TriggerGuard", 0.040, 0.058, Vector3(0, -0.085, 0.075), dark, Vector3(0, 0, PI * 0.5))
 	cylinder(root, "Trigger", 0.009, 0.055, Vector3(0, -0.075, 0.075), steel, Vector3(0.25, 0, 0), 8)
 	if kind != "pistol":
 		box(root, "Stock", Vector3(0.10, 0.13, 0.28), Vector3(0, -0.005, length * 0.43), handguard_mat)
 		box(root, "StockPad", Vector3(0.115, 0.16, 0.035), Vector3(0, -0.005, length * 0.58), dark)
+		if kind == "m4":
+			cylinder(root, "BufferTube", 0.035, 0.20, Vector3(0, 0, length * 0.25), dark, Vector3(PI * 0.5, 0, 0), 12)
+			var carry = Node3D.new()
+			carry.name = "CarryHandle"
+			root.add_child(carry)
+			box(carry, "Base", Vector3(0.09, 0.04, 0.30), Vector3(0, body_height * 0.5 + 0.075, -0.02), dark)
+			box(carry, "Top", Vector3(0.10, 0.018, 0.32), Vector3(0, body_height * 0.5 + 0.125, -0.02), m4_mat)
+			for i in range(5):
+				box(carry, "Tooth" + str(i), Vector3(0.11, 0.012, 0.018), Vector3(0, body_height * 0.5 + 0.145, -0.14 + i * 0.055), dark)
+			box(root, "VerticalGrip", Vector3(0.055, 0.20, 0.06), Vector3(0, -0.15, handguard_z), polymer, false, Vector3(-0.12, 0, 0))
 	else:
 		box(root, "Slide", Vector3(0.10, 0.055, 0.22), Vector3(0, 0.065, -0.03), steel)
 	var optics = data.get("optics", ["iron"])
@@ -403,6 +437,10 @@ static func build_weapon(index: int, first_person: bool = false, optic: String =
 	var selected_optic = optic if optic != "" else default_optic
 	if not optics.has(selected_optic):
 		selected_optic = default_optic
+	if kind == "m4":
+		var carry = root.get_node_or_null("CarryHandle")
+		if carry:
+			carry.visible = selected_optic == "iron"
 	var lens_mat = material(color("#4db6ff"), 0.12, 0.25, color("#123b66"))
 	lens_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	lens_mat.albedo_color = Color(0.3, 0.75, 1.0, 0.28)
@@ -457,6 +495,53 @@ static func build_weapon(index: int, first_person: bool = false, optic: String =
 	light.light_energy = 0.0
 	light.omni_range = 4.0
 	muzzle.add_child(light)
+	if kind == "pistol":
+		for node_name in ["UpperRail", "Handguard", "GasBlock", "MuzzleBrake"]:
+			var node = root.get_node_or_null(node_name)
+			if node:
+				node.visible = false
+		for i in range(7):
+			var tooth = root.get_node_or_null("RailTooth" + str(i))
+			if tooth:
+				tooth.visible = false
+		for side in [-1, 1]:
+			var rib = root.get_node_or_null("HandguardRib" + str(side))
+			if rib:
+				rib.visible = false
+			var vent = root.get_node_or_null("MuzzleVent" + str(side))
+			if vent:
+				vent.visible = false
+		var slide = root.get_node("Slide") as MeshInstance3D
+		slide.material_override = dark
+		var slide_mesh = slide.mesh as BoxMesh
+		if slide_mesh:
+			slide_mesh.size = Vector3(0.11, 0.065, 0.30)
+		slide.position = Vector3(0, 0.075, -0.07)
+		var grip = root.get_node("Grip") as MeshInstance3D
+		grip.material_override = pistol_frame
+		var grip_mesh = grip.mesh as BoxMesh
+		if grip_mesh:
+			grip_mesh.size = Vector3(0.085, 0.22, 0.10)
+		grip.position = Vector3(0, -0.14, 0.14)
+		var magazine = root.get_node("Magazine") as MeshInstance3D
+		var magazine_mesh = magazine.mesh as BoxMesh
+		if magazine_mesh:
+			magazine_mesh.size = Vector3(0.07, 0.06, 0.08)
+		magazine.position = Vector3(0, -0.27, 0.17)
+		magazine.rotation.x = -0.25
+		var barrel = root.get_node("Barrel") as MeshInstance3D
+		var barrel_mesh = barrel.mesh as CylinderMesh
+		if barrel_mesh:
+			barrel_mesh.height = 0.16
+		barrel.position = Vector3(0, 0.075, -0.16)
+		muzzle.position = Vector3(0, 0.075, -0.25)
+		iron_sights.set_meta("ads_height", 0.12)
+		var rear = iron_sights.get_node("RearSight") as Node3D
+		rear.position = Vector3(0, 0.12, 0.07)
+		var front = iron_sights.get_node("FrontSight") as Node3D
+		front.position = Vector3(0, 0.12, -0.20)
+		var front_dot = iron_sights.get_node("FrontSightDot") as Node3D
+		front_dot.position = Vector3(0, 0.15, -0.216)
 	if first_person:
 		var sleeve = textured_material(color("#46543a"), color("#273321"), 2, 0.9)
 		var glove = material(color("#171a1c"), 0.9)

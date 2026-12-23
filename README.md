@@ -38,5 +38,6 @@ The pause menu includes HUD scale, color theme, weapon optic selection, and X/Y 
 - Distinct AFP and Vesper soldier variants with tactical gear and faction markings
 - Two maps, Search & Destroy and Team Deathmatch modes
 - Six weapons with distinct handling and weapon-specific optics
+- Reference-inspired AK, M4, and pistol models with distinct furniture and sights
 - Circular, icon-only touch buttons with customizable positions
 - NPC navigation, target memory, separation, and obstacle avoidance
