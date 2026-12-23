@@ -7,7 +7,7 @@ config_version=5
 config/name="AFP STRIKE"
 config/description="A procedural tactical first-person game built in Godot 4."
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.2", "GL Compatibility")
+config/features=PackedStringArray("4.2", "Forward+")
 config/icon="res://afp_strike_logo.svg"
 
 [display]
@@ -20,9 +20,12 @@ window/stretch/mode="canvas_items"
 
 [rendering]
 
-renderer/rendering_method="gl_compatibility"
+renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/screen_space_aa=1
 textures/default_filters/use_nearest_mipmap_filter=false
+textures/default_filters/anisotropic_filtering_level=4
 environment/defaults/default_clear_color=Color(0.025, 0.035, 0.055, 1)
 
 [physics]

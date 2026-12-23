@@ -9,6 +9,7 @@ var alive = true
 var camera: Camera3D
 var weapon_holder: Node3D
 var weapon_model: Node3D
+var weapon_sight_height: float = 0.16
 var weapons = []
 var ammo = []
 var reserve = []
@@ -27,6 +28,10 @@ var holographic = true
 var footstep_distance = 0.0
 var shake_amount = 0.0
 var move_speed = 6.2
+var touch_move = Vector2.ZERO
+var touch_fire = false
+var touch_interact = false
+var jump_requested = false
 
 func _ready() -> void:
 	weapons = Proc.weapon_data()
@@ -53,7 +58,7 @@ func _ready() -> void:
 	add_child(camera)
 	weapon_holder = Node3D.new()
 	weapon_holder.name = "WeaponHolder"
-	weapon_holder.position = Vector3(0.34, -0.28, -0.62)
+	weapon_holder.position = Vector3(0.30, -0.25, -0.58)
 	camera.add_child(weapon_holder)
 	equip(0)
 
@@ -61,11 +66,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if main == null or not main.is_playing() or not alive:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sensitivity = 0.0022 * (0.65 if ads else 1.0)
-		yaw -= event.relative.x * sensitivity
-		pitch = clampf(pitch - event.relative.y * sensitivity, -1.45, 1.45)
-		rotation.y = yaw
-		camera.rotation.x = pitch
+		apply_look_delta(event.relative)
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			trigger_pressed = event.pressed
@@ -82,6 +83,23 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_Q:
 				equip((current_weapon + 1) % weapons.size())
 
+func apply_look_delta(relative: Vector2) -> void:
+	if not alive:
+		return
+	var sensitivity = 0.0022 * (0.65 if ads else 1.0)
+	yaw -= relative.x * sensitivity
+	pitch = clampf(pitch - relative.y * sensitivity, -1.45, 1.45)
+	rotation.y = yaw
+	camera.rotation.x = pitch
+
+func set_touch_fire(value: bool) -> void:
+	touch_fire = value
+	if value:
+		trigger_pressed = true
+
+func request_jump() -> void:
+	jump_requested = true
+
 func _physics_process(delta: float) -> void:
 	if main == null or not main.is_playing() or not alive:
 		return
@@ -94,15 +112,18 @@ func _physics_process(delta: float) -> void:
 		if reload_remaining <= 0.0:
 			finish_reload()
 	var input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	input_dir = (input_dir + touch_move).limit_length(1.0)
 	var moving = input_dir.length() > 0.12
 	var target_speed = move_speed * (1.45 if Input.is_action_pressed("sprint") and not ads else 1.0) * (0.55 if ads else 1.0)
 	var direction = (transform.basis.x * input_dir.x + transform.basis.z * input_dir.y).normalized()
 	var acceleration = 34.0 if is_on_floor() else 10.0
 	velocity.x = move_toward(velocity.x, direction.x * target_speed, acceleration * delta)
 	velocity.z = move_toward(velocity.z, direction.z * target_speed, acceleration * delta)
+	var wants_jump = Input.is_action_just_pressed("jump") or jump_requested
+	jump_requested = false
 	if not is_on_floor():
 		velocity.y -= 20.0 * delta
-	elif Input.is_action_just_pressed("jump"):
+	elif wants_jump:
 		velocity.y = 7.2
 	move_and_slide()
 	if moving and is_on_floor():
@@ -111,11 +132,11 @@ func _physics_process(delta: float) -> void:
 			footstep_distance = 0.0
 			main.play_sound("footstep", -15.0, global_position)
 	var interacting = main.is_interacting(self)
-	if Input.is_action_pressed("interact") and not moving:
+	if (Input.is_action_pressed("interact") or touch_interact) and not moving:
 		main.update_player_interaction(self, delta, true)
 	else:
 		main.update_player_interaction(self, delta, false)
-	var wants_fire = Input.is_action_pressed("fire") and not reloading and not interacting
+	var wants_fire = (Input.is_action_pressed("fire") or touch_fire) and not reloading and not interacting
 	var weapon = weapons[current_weapon]
 	if wants_fire and (weapon.auto or trigger_pressed):
 		try_fire(moving)
@@ -126,7 +147,7 @@ func update_visuals(delta: float, moving: bool) -> void:
 	var weapon = weapons[current_weapon]
 	var target_fov = 75.0 / (weapon.zoom if ads else 1.0)
 	camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * 12.0))
-	var target_position = Vector3(0.0, -0.19, -0.48) if ads else Vector3(0.34, -0.28, -0.62)
+	var target_position = Vector3(0.0, -weapon_sight_height, -0.48) if ads else Vector3(0.30, -0.25, -0.58)
 	if moving:
 		bob_time += delta * (10.0 if Input.is_action_pressed("sprint") else 7.0)
 	var bob = Vector3(sin(bob_time) * 0.012, abs(sin(bob_time * 2.0)) * 0.009, 0) if moving and not ads else Vector3.ZERO
@@ -203,6 +224,10 @@ func equip(index: int) -> void:
 		weapon_model.queue_free()
 	weapon_model = Proc.build_weapon(index, true)
 	weapon_holder.add_child(weapon_model)
+	var lens = weapon_model.get_node_or_null("HoloSight/Lens")
+	if lens != null:
+		var sight = lens.get_parent() as Node3D
+		weapon_sight_height = (sight.position.y + lens.position.y) * weapon_model.scale.y
 	set_sight_visible(holographic)
 	if main:
 		main.notify("EQUIPPED  //  " + weapons[index].name, "info")
@@ -210,8 +235,11 @@ func equip(index: int) -> void:
 func set_sight_visible(enabled: bool) -> void:
 	if weapon_model:
 		var sight = weapon_model.get_node_or_null("HoloSight")
+		var iron_sights = weapon_model.get_node_or_null("IronSights")
 		if sight:
 			sight.visible = enabled
+		if iron_sights:
+			iron_sights.visible = not enabled
 
 func toggle_sight() -> void:
 	holographic = not holographic
@@ -233,6 +261,10 @@ func die(attacker = null) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	velocity = Vector3.ZERO
+	touch_move = Vector2.ZERO
+	touch_fire = false
+	touch_interact = false
+	jump_requested = false
 	weapon_holder.visible = false
 	ads = false
 	main.on_player_died(self, attacker)
@@ -248,6 +280,11 @@ func reset(spawn_position: Vector3) -> void:
 	collision_layer = 2
 	collision_mask = 1 | 2 | 4
 	velocity = Vector3.ZERO
+	touch_move = Vector2.ZERO
+	touch_fire = false
+	touch_interact = false
+	jump_requested = false
+	trigger_pressed = false
 	yaw = 0.0
 	pitch = 0.0
 	rotation = Vector3.ZERO

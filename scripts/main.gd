@@ -159,18 +159,60 @@ func build_environment() -> void:
 	environment.background_mode = Environment.BG_SKY
 	var sky = Sky.new()
 	var sky_material = ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("#182b49") if map_index == 0 else Color("#334d68")
-	sky_material.sky_horizon_color = Color("#d29a72") if map_index == 0 else Color("#a6b6bd")
-	sky_material.ground_bottom_color = Color("#171d25")
-	sky_material.ground_horizon_color = Color("#8b7765")
+	sky_material.sky_top_color = Color("#101f3d") if map_index == 0 else Color("#243e5c")
+	sky_material.sky_horizon_color = Color("#d59a72") if map_index == 0 else Color("#a9bbc5")
+	sky_material.ground_bottom_color = Color("#11171e")
+	sky_material.ground_horizon_color = Color("#806e5c")
+	sky_material.sky_curve = 0.15
+	sky_material.ground_curve = 0.10
+	sky_material.sky_energy_multiplier = 1.15
+	sky_material.ground_energy_multiplier = 0.75
+	sky_material.sun_angle_max = 20.0
+	sky_material.sun_curve = 0.10
+	sky_material.sky_cover = Proc.cloud_texture()
+	sky_material.sky_cover_modulate = Color(1, 1, 1, 0.35)
 	sky.sky_material = sky_material
 	environment.sky = sky
+	environment.background_energy_multiplier = 1.0
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.65
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.ambient_light_energy = 0.55
+	environment.ambient_light_sky_contribution = 0.75
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.tonemap_exposure = 1.10
+	environment.tonemap_white = 6.0
 	environment.fog_enabled = true
 	environment.fog_light_color = Color("#9b8875") if map_index == 0 else Color("#a9b6b4")
-	environment.fog_density = 0.008
+	environment.fog_light_energy = 0.8
+	environment.fog_sun_scatter = 0.2
+	environment.fog_density = 0.006
+	environment.fog_aerial_perspective = 0.4
+	environment.fog_sky_affect = 0.2
+	environment.fog_height = 2.0
+	environment.fog_height_density = 0.02
+	if OS.has_feature("desktop"):
+		environment.ssao_enabled = true
+		environment.ssao_radius = 1.5
+		environment.ssao_intensity = 2.0
+		environment.ssao_power = 1.5
+		environment.ssao_detail = 0.5
+		environment.glow_enabled = true
+		environment.glow_intensity = 0.6
+		environment.glow_strength = 1.0
+		environment.glow_bloom = 0.05
+		environment.glow_hdr_threshold = 1.0
+		environment.glow_hdr_scale = 2.0
+		environment.volumetric_fog_enabled = true
+		environment.volumetric_fog_density = 0.015
+		environment.volumetric_fog_albedo = Color("#b7a58e")
+		environment.volumetric_fog_emission = Color("#28303a")
+		environment.volumetric_fog_emission_energy = 0.2
+		environment.volumetric_fog_length = 40.0
+		environment.volumetric_fog_detail_spread = 1.0
+		environment.volumetric_fog_sky_affect = 0.2
+	environment.adjustment_enabled = true
+	environment.adjustment_brightness = 1.03
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 1.12
 	var world_environment = WorldEnvironment.new()
 	world_environment.environment = environment
 	world_root.add_child(world_environment)
@@ -178,17 +220,28 @@ func build_environment() -> void:
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-52, -28, 0)
 	sun.light_color = Color("#ffd6a0") if map_index == 0 else Color("#e5efff")
-	sun.light_energy = 1.25
+	sun.light_energy = 1.45
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 85.0
+	sun.shadow_bias = 0.02
+	sun.shadow_normal_bias = 1.5
+	sun.shadow_blur = 1.0
+	sun.light_volumetric_fog_energy = 1.2
+	sun.directional_shadow_max_distance = 100.0
 	world_root.add_child(sun)
 	for site in map_data.sites:
 		var light = OmniLight3D.new()
 		light.position = site.position + Vector3(0, 2.5, 0)
 		light.light_color = Color("#ff6652") if site.name == "A" else Color("#ffd36a")
-		light.light_energy = 1.2
-		light.omni_range = 8.0
+		light.light_energy = 2.0
+		light.omni_range = 10.0
 		world_root.add_child(light)
+	var fill_light = OmniLight3D.new()
+	fill_light.name = "SkyFill"
+	fill_light.position = Vector3(0, 8, 12)
+	fill_light.light_color = Color("#8fb7e8")
+	fill_light.light_energy = 0.7
+	fill_light.omni_range = 35.0
+	world_root.add_child(fill_light)
 
 func spawn_player() -> void:
 	player = PlayerScript.new()

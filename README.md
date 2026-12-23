@@ -23,6 +23,10 @@ No external assets or plugins are required.
 - **Space**: jump
 - **Esc**: pause
 
+### Touch controls
+
+Enable **TOUCH JOYSTICK** in the main menu. Use the left side of the screen for movement, drag on the right side to look, and use the on-screen FIRE, ADS, RELOAD, USE, JUMP, and SWAP buttons.
+
 ## Content
 
 - **Harbor 07** and **Highland Relay** maps
@@ -31,5 +35,8 @@ No external assets or plugins are required.
 - Procedural Philippine-style player uniforms and a fictional VESPER opposing faction
 - Bomb carrying, dropping, planting, defusing, timer, and detonation
 - Procedural sound effects, subtitles, and optional platform text-to-speech
+- Forward+ desktop rendering with PBR albedo, normal, and roughness textures
+- ACES tonemapping, SSAO, glow, volumetric fog, clouds, and detailed tactical models
+- Mobile gl_compatibility rendering and touch controls
 
 The previous browser HTML implementation has been replaced by the Godot project.

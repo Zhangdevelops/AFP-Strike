@@ -1,6 +1,9 @@
 extends Control
 
+const TouchControls = preload("res://scripts/touch_controls.gd")
+
 var main
+var touch_controls
 var menu_panel: PanelContainer
 var pause_panel: PanelContainer
 var round_panel: PanelContainer
@@ -26,6 +29,9 @@ var hit_marker = 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	touch_controls = TouchControls.new()
+	touch_controls.main = main
+	add_child(touch_controls)
 	build_menu()
 	build_pause()
 	build_round_panel()
@@ -91,6 +97,11 @@ func build_menu() -> void:
 	difficulty_option.selected = 1
 	difficulty_option.custom_minimum_size = Vector2(360, 44)
 	box.add_child(difficulty_option)
+	var touch_option = CheckButton.new()
+	touch_option.text = "TOUCH JOYSTICK"
+	touch_option.button_pressed = touch_controls.enabled
+	touch_option.toggled.connect(func(pressed): touch_controls.set_enabled(pressed))
+	box.add_child(touch_option)
 	var harbor = Button.new()
 	harbor.text = "DEPLOY  //  HARBOR 07"
 	style_button(harbor)
@@ -225,21 +236,25 @@ func show_menu() -> void:
 	pause_panel.visible = false
 	round_panel.visible = false
 	game_root.visible = false
+	touch_controls.set_active(false)
 
 func show_game() -> void:
 	menu_panel.visible = false
 	pause_panel.visible = false
 	round_panel.visible = false
 	game_root.visible = true
+	touch_controls.set_active(true)
 
 func show_pause() -> void:
 	pause_panel.visible = true
 	round_panel.visible = false
+	touch_controls.set_active(false)
 
 func show_round_over(winner: int, scores: Array) -> void:
 	round_result_label.text = ("AFP STRIKE WINS" if winner == 0 else "VESPER WINS") + "\n" + str(scores[0]) + "  —  " + str(scores[1])
 	round_panel.visible = true
 	pause_panel.visible = false
+	touch_controls.set_active(false)
 
 func add_feed(text: String, kind: String = "info") -> void:
 	var tint = "#dceaff"

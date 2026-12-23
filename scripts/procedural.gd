@@ -1,5 +1,8 @@
 extends RefCounted
 
+static var _pbr_texture_cache: Dictionary = {}
+static var _cloud_texture_cache = null
+
 static func color(hex: String) -> Color:
 	return Color.html(hex)
 
@@ -15,27 +18,129 @@ static func material(tint: Color, roughness: float = 0.8, metallic: float = 0.0,
 	return mat
 
 static func textured_material(base: Color, accent: Color, kind: int, roughness: float = 0.85, metallic: float = 0.0) -> StandardMaterial3D:
-	var size = 96
-	var image = Image.create(size, size, false, Image.FORMAT_RGB8)
-	var rng = RandomNumberGenerator.new()
-	rng.seed = 7319 + kind * 977 + int(base.r * 1000)
+	var cache_key = "%s|%s|%d|%.3f|%.3f" % [base.to_html(), accent.to_html(), kind, roughness, metallic]
+	if _pbr_texture_cache.has(cache_key):
+		return _pbr_texture_cache[cache_key]
+	var size = 128
+	var albedo = Image.create(size, size, false, Image.FORMAT_RGB8)
+	var normal = Image.create(size, size, false, Image.FORMAT_RGB8)
+	var rough = Image.create(size, size, false, Image.FORMAT_RGB8)
+	var heights = PackedFloat32Array()
+	heights.resize(size * size)
+	var seed_value = 7319 + kind * 977 + int(base.r * 1000) + int(accent.g * 1000)
 	for y in range(size):
 		for x in range(size):
-			var noise = rng.randf_range(-0.075, 0.075)
-			var pixel = base.lightened(noise) if noise >= 0.0 else base.darkened(-noise)
-			if kind == 1 and ((x / 16 + y / 16) % 2) == 0:
-				pixel = pixel.darkened(0.09)
-			if kind == 2 and rng.randf() < 0.22:
-				pixel = accent.darkened(rng.randf_range(0.0, 0.25))
-			if kind == 3 and (x % 24 == 0 or y % 24 == 0):
-				pixel = pixel.darkened(0.18)
-			if kind == 4 and rng.randf() < 0.08:
-				pixel = accent
-			image.set_pixel(x, y, pixel)
-	var mat = material(base, roughness, metallic)
-	mat.albedo_texture = ImageTexture.create_from_image(image)
-	mat.uv1_scale = Vector3(5.0, 5.0, 1.0)
+			var nx = float(x) / size
+			var ny = float(y) / size
+			var broad = _fbm(nx * 4.0, ny * 4.0, seed_value)
+			var detail = _noise2(nx * 24.0, ny * 24.0, seed_value + 101)
+			var fine = _hash2(x, y, seed_value + 202)
+			var height = 0.45 + broad * 0.25 + (detail - 0.5) * 0.08
+			var pixel = base.lerp(accent, clampf((broad - 0.45) * 0.8, 0.0, 0.65))
+			pixel = _shade(pixel, (detail - 0.5) * 0.16)
+			match kind:
+				1:
+					var row = floori(float(y) / 16.0)
+					var bx = fposmod(float(x) + (row % 2) * 16.0, 32.0)
+					var by = fposmod(float(y), 16.0)
+					if bx < 2.0 or by < 2.0:
+						pixel = pixel.darkened(0.28)
+						height -= 0.22
+					elif row % 3 == 0:
+						pixel = _shade(pixel, 0.04)
+				2:
+					var camo = _fbm(nx * 7.0, ny * 7.0, seed_value + 333)
+					if camo > 0.56:
+						pixel = accent.darkened(0.08)
+					elif camo < 0.42:
+						pixel = base.darkened(0.16)
+					if (x + y) % 4 == 0:
+						height += 0.025
+				3:
+					if x % 32 < 2 or y % 32 < 2:
+						pixel = pixel.darkened(0.20)
+						height -= 0.12
+					if fine > 0.82:
+						pixel = pixel.darkened(0.25)
+						height -= 0.08
+					if broad < 0.35:
+						pixel = pixel.lerp(accent, 0.35)
+				4:
+					var grain = sin(float(x) * 0.22 + broad * 8.0 + sin(float(y) * 0.08) * 2.0)
+					pixel = _shade(pixel, grain * 0.045)
+					if fine > 0.86:
+						pixel = accent.darkened(0.10)
+						height -= 0.08
+					if x % 64 < 2:
+						pixel = pixel.darkened(0.22)
+						height -= 0.15
+			height = clampf(height, 0.0, 1.0)
+			heights[y * size + x] = height
+			albedo.set_pixel(x, y, pixel)
+			var rough_value = clampf(roughness + (detail - 0.5) * 0.18 + (fine - 0.5) * 0.08, 0.05, 1.0)
+			rough.set_pixel(x, y, Color(rough_value, rough_value, rough_value))
+	for y in range(size):
+		for x in range(size):
+			var left = heights[y * size + maxi(x - 1, 0)]
+			var right = heights[y * size + mini(x + 1, size - 1)]
+			var up = heights[maxi(y - 1, 0) * size + x]
+			var down = heights[mini(y + 1, size - 1) * size + x]
+			var normal_vector = Vector3((left - right) * 2.0, (up - down) * 2.0, 1.0).normalized()
+			normal.set_pixel(x, y, Color(normal_vector.x * 0.5 + 0.5, normal_vector.y * 0.5 + 0.5, normal_vector.z * 0.5 + 0.5))
+	albedo.generate_mipmaps()
+	normal.generate_mipmaps()
+	rough.generate_mipmaps()
+	var mat = material(Color.WHITE, 1.0, metallic)
+	mat.albedo_texture = ImageTexture.create_from_image(albedo)
+	mat.albedo_texture_force_srgb = true
+	mat.normal_enabled = true
+	mat.normal_texture = ImageTexture.create_from_image(normal)
+	mat.normal_scale = 0.65 if kind != 2 else 0.35
+	mat.roughness_texture = ImageTexture.create_from_image(rough)
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	mat.uv1_scale = Vector3(4.0, 4.0, 1.0)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_pbr_texture_cache[cache_key] = mat
 	return mat
+
+static func world_material(base: Color, accent: Color, kind: int, roughness: float, metallic: float, scale: float) -> StandardMaterial3D:
+	var mat = textured_material(base, accent, kind, roughness, metallic)
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(scale, scale, scale)
+	return mat
+
+static func _hash2(x: int, y: int, seed_value: int) -> float:
+	var value = sin(float(x) * 127.1 + float(y) * 311.7 + float(seed_value) * 74.7) * 43758.5453
+	return value - floor(value)
+
+static func _noise2(x: float, y: float, seed_value: int) -> float:
+	var ix = floori(x)
+	var iy = floori(y)
+	var fx = x - float(ix)
+	var fy = y - float(iy)
+	var ux = fx * fx * (3.0 - 2.0 * fx)
+	var uy = fy * fy * (3.0 - 2.0 * fy)
+	var a = _hash2(ix, iy, seed_value)
+	var b = _hash2(ix + 1, iy, seed_value)
+	var c = _hash2(ix, iy + 1, seed_value)
+	var d = _hash2(ix + 1, iy + 1, seed_value)
+	return lerpf(lerpf(a, b, ux), lerpf(c, d, ux), uy)
+
+static func _fbm(x: float, y: float, seed_value: int) -> float:
+	var total = 0.0
+	var amplitude = 0.5
+	var frequency = 1.0
+	for i in range(3):
+		total += _noise2(x * frequency, y * frequency, seed_value + i * 37) * amplitude
+		frequency *= 2.0
+		amplitude *= 0.5
+	return total / 0.875
+
+static func _shade(tint: Color, amount: float) -> Color:
+	if amount >= 0.0:
+		return tint.lightened(clampf(amount, 0.0, 1.0))
+	return tint.darkened(clampf(-amount, 0.0, 1.0))
 
 static func box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, mat: Material, collision: bool = false, rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mesh = BoxMesh.new()
@@ -92,6 +197,116 @@ static func sphere(parent: Node3D, node_name: String, radius: float, pos: Vector
 	parent.add_child(instance)
 	return instance
 
+static func capsule(parent: Node3D, node_name: String, radius: float, height: float, pos: Vector3, mat: Material, rotation: Vector3 = Vector3.ZERO, scale: Vector3 = Vector3.ONE) -> MeshInstance3D:
+	var mesh = CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	mesh.radial_segments = 16
+	mesh.rings = 4
+	var instance = MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	instance.material_override = mat
+	instance.position = pos
+	instance.rotation = rotation
+	instance.scale = scale
+	parent.add_child(instance)
+	return instance
+
+static func torus(parent: Node3D, node_name: String, inner_radius: float, outer_radius: float, pos: Vector3, mat: Material, rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mesh = TorusMesh.new()
+	mesh.inner_radius = inner_radius
+	mesh.outer_radius = outer_radius
+	mesh.rings = 24
+	mesh.ring_segments = 8
+	var instance = MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	instance.material_override = mat
+	instance.position = pos
+	instance.rotation = rotation
+	parent.add_child(instance)
+	return instance
+
+static func trimmed_box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, mat: Material, trim_mat: Material, collision: bool = false, rotation: Vector3 = Vector3.ZERO) -> Node3D:
+	var root = Node3D.new()
+	root.name = node_name
+	root.position = pos
+	root.rotation = rotation
+	parent.add_child(root)
+	box(root, "Body", size, Vector3.ZERO, mat, collision)
+	var edge = minf(0.08, minf(size.x, minf(size.y, size.z)) * 0.08)
+	for x in [-size.x * 0.5, size.x * 0.5]:
+		for z in [-size.z * 0.5, size.z * 0.5]:
+			box(root, "Corner" + str(x) + str(z), Vector3(edge, size.y + edge * 2.0, edge), Vector3(x, 0, z), trim_mat)
+	for y in [-size.y * 0.5, size.y * 0.5]:
+		box(root, "Edge" + str(y), Vector3(size.x + edge * 2.0, edge, size.z + edge * 2.0), Vector3(0, y, 0), trim_mat)
+	return root
+
+static func add_facade_details(parent: Node3D, center: Vector3, size: Vector3, glass: Material, metal: Material) -> void:
+	var front_z = center.z + size.z * 0.5 + 0.04
+	var cols = maxi(2, floori(size.x / 3.0))
+	var rows = maxi(1, floori(size.y / 1.8))
+	for row in range(rows):
+		for col in range(cols):
+			var x = center.x - size.x * 0.35
+			var y = center.y - size.y * 0.20
+			if cols > 1:
+				x += float(col) * (size.x * 0.70 / float(cols - 1))
+			if rows > 1:
+				y += float(row) * (size.y * 0.45 / float(rows - 1))
+			box(parent, "WindowFrame" + str(row) + str(col), Vector3(1.0, 0.65, 0.06), Vector3(x, y, front_z), metal)
+			box(parent, "WindowGlass" + str(row) + str(col), Vector3(0.82, 0.48, 0.07), Vector3(x, y, front_z + 0.04), glass)
+	box(parent, "Door", Vector3(1.1, 1.8, 0.08), Vector3(center.x, 0.9, front_z + 0.02), metal)
+	box(parent, "DoorHandle", Vector3(0.08, 0.08, 0.08), Vector3(center.x + 0.35, 1.0, front_z + 0.08), glass)
+	cylinder(parent, "RoofVent", 0.35, 0.5, center + Vector3(size.x * 0.25, size.y * 0.5 + 0.25, 0), metal, Vector3.ZERO, 12)
+	box(parent, "VentCap", Vector3(0.9, 0.12, 0.9), center + Vector3(size.x * 0.25, size.y * 0.5 + 0.58, 0), metal)
+	cylinder(parent, "WallPipe", 0.08, size.y, center + Vector3(-size.x * 0.5 - 0.10, 0, 0), metal, Vector3.ZERO, 8)
+
+static func add_container_details(parent: Node3D, center: Vector3, size: Vector3, rotation_y: float, metal: Material, accent: Material) -> void:
+	var root = Node3D.new()
+	root.position = center
+	root.rotation.y = rotation_y
+	parent.add_child(root)
+	for i in range(7):
+		var x = -size.x * 0.40 + float(i) * size.x * 0.80 / 6.0
+		box(root, "Rib" + str(i), Vector3(0.06, size.y * 0.85, 0.06), Vector3(x, 0, size.z * 0.5 + 0.05), accent)
+	for z in [-size.z * 0.5, size.z * 0.5]:
+		box(root, "TopRail" + str(z), Vector3(size.x, 0.08, 0.08), Vector3(0, size.y * 0.5, z), accent)
+
+static func add_ground_details(parent: Node3D, bounds: float) -> void:
+	var road = material(color("#303638"), 0.90)
+	var line = material(color("#d8c58a"), 0.70, 0.0, color("#5a4a20"))
+	box(parent, "Road", Vector3(7.0, 0.02, bounds * 1.7), Vector3(0, 0.005, 0), road)
+	for i in range(9):
+		box(parent, "LaneLine" + str(i), Vector3(0.12, 0.025, 1.8), Vector3(0, 0.02, -bounds + float(i) * (bounds * 2.0 / 8.0)), line)
+
+static func add_props(parent: Node3D, map_index: int, metal: Material, crate: Material, concrete: Material) -> void:
+	for i in range(8):
+		var pos = Vector3(-28.0 + float(i) * 7.5, 0.55, -8.0 + sin(float(i)) * 10.0)
+		cylinder(parent, "Barrel" + str(i), 0.38, 1.1, pos, metal, Vector3.ZERO, 16)
+		cylinder(parent, "BarrelBand" + str(i), 0.40, 0.08, pos + Vector3(0, 0.35, 0), concrete, Vector3.ZERO, 16)
+		cylinder(parent, "BarrelTop" + str(i), 0.40, 0.06, pos + Vector3(0, 0.58, 0), metal, Vector3.ZERO, 16)
+	for i in range(10):
+		var pos = Vector3(-24.0 + float(i) * 5.0, 0.24, 8.0 + cos(float(i) * 1.7) * 5.0 + float(map_index) * 3.0)
+		sphere(parent, "Sandbag" + str(i), 0.45, pos, crate, Vector3(1.2, 0.45, 0.65))
+	for i in range(6):
+		var pos = Vector3(-20.0 + float(i) * 8.0, 0.55, -4.0 + float(map_index) * 8.0)
+		trimmed_box(parent, "PropCrate" + str(i), Vector3(1.1, 1.1, 1.1), pos, crate, metal, false, Vector3(0, float(i) * 0.3, 0))
+
+static func cloud_texture() -> ImageTexture:
+	if _cloud_texture_cache != null:
+		return _cloud_texture_cache
+	var image = Image.create(256, 128, false, Image.FORMAT_RGBA8)
+	for y in range(128):
+		for x in range(256):
+			var noise = _fbm(float(x) / 256.0 * 5.0, float(y) / 128.0 * 5.0, 9921)
+			var alpha = clampf((noise - 0.42) * 2.2, 0.0, 0.65)
+			image.set_pixel(x, y, Color(1, 1, 1, alpha))
+	image.generate_mipmaps()
+	_cloud_texture_cache = ImageTexture.create_from_image(image)
+	return _cloud_texture_cache
+
 static func label(parent: Node3D, node_name: String, text: String, pos: Vector3, tint: Color, font_size: int = 48) -> Label3D:
 	var item = Label3D.new()
 	item.name = node_name
@@ -139,7 +354,7 @@ static func build_weapon(index: int, first_person: bool = false) -> Node3D:
 	elif kind == "pistol":
 		length = 0.28
 		body_height = 0.09
-	box(root, "Receiver", Vector3(0.12, body_height, length * 0.62), Vector3(0, 0, 0), metal)
+	trimmed_box(root, "Receiver", Vector3(0.12, body_height, length * 0.62), Vector3.ZERO, metal, dark)
 	box(root, "UpperRail", Vector3(0.105, 0.025, length * 0.55), Vector3(0, body_height * 0.5 + 0.018, -0.02), dark)
 	for i in range(7):
 		box(root, "RailTooth" + str(i), Vector3(0.11, 0.012, 0.018), Vector3(0, body_height * 0.5 + 0.038, -length * 0.25 + i * 0.035), steel)
@@ -147,15 +362,20 @@ static func build_weapon(index: int, first_person: bool = false) -> Node3D:
 	var barrel_z = -length * 0.31 - barrel_length * 0.5
 	cylinder(root, "Barrel", 0.018 if kind != "shotgun" else 0.026, barrel_length, Vector3(0, 0.018, barrel_z), dark, Vector3(PI * 0.5, 0, 0), 10)
 	cylinder(root, "MuzzleBrake", 0.027, 0.055, Vector3(0, 0.018, barrel_z - barrel_length * 0.5), steel, Vector3(PI * 0.5, 0, 0), 10)
+	for side in [-1, 1]:
+		box(root, "MuzzleVent" + str(side), Vector3(0.014, 0.018, 0.045), Vector3(side * 0.026, 0.018, barrel_z - barrel_length * 0.5), dark)
+	cylinder(root, "GasBlock", 0.032, 0.07, Vector3(0, 0.018, barrel_z + barrel_length * 0.30), metal, Vector3(PI * 0.5, 0, 0), 10)
 	var handguard_z = -length * 0.34
 	var handguard_mat = wood if kind == "ak" else polymer
-	box(root, "Handguard", Vector3(0.105, 0.095, length * 0.30), Vector3(0, -0.005, handguard_z), handguard_mat)
+	trimmed_box(root, "Handguard", Vector3(0.105, 0.095, length * 0.30), Vector3(0, -0.005, handguard_z), handguard_mat, dark)
 	for side in [-1, 1]:
 		box(root, "HandguardRib" + str(side), Vector3(0.012, 0.07, length * 0.25), Vector3(side * 0.058, -0.005, handguard_z), dark)
 	var magazine_mat = wood if kind == "ak" else dark
 	var magazine_rotation = -0.22 if kind == "ak" else -0.08
 	box(root, "Magazine", Vector3(0.085, 0.25 if kind != "shotgun" else 0.08, 0.11), Vector3(0, -0.17, 0.025), magazine_mat, false, Vector3(magazine_rotation, 0, 0))
 	box(root, "Grip", Vector3(0.075, 0.19, 0.09), Vector3(0, -0.14, 0.19), polymer, false, Vector3(-0.25, 0, 0))
+	torus(root, "TriggerGuard", 0.040, 0.058, Vector3(0, -0.085, 0.075), dark, Vector3(0, 0, PI * 0.5))
+	cylinder(root, "Trigger", 0.009, 0.055, Vector3(0, -0.075, 0.075), steel, Vector3(0.25, 0, 0), 8)
 	if kind != "pistol":
 		box(root, "Stock", Vector3(0.10, 0.13, 0.28), Vector3(0, -0.005, length * 0.43), handguard_mat)
 		box(root, "StockPad", Vector3(0.115, 0.16, 0.035), Vector3(0, -0.005, length * 0.58), dark)
@@ -174,9 +394,17 @@ static func build_weapon(index: int, first_person: bool = false) -> Node3D:
 	lens_mat.albedo_color = Color(0.3, 0.75, 1.0, 0.28)
 	box(sight, "Lens", Vector3(0.082, 0.075, 0.008), Vector3(0, 0.07, -0.047), lens_mat)
 	box(sight, "Reticle", Vector3(0.009, 0.009, 0.006), Vector3(0, 0.07, -0.054), material(color("#ff5b45"), 0.2, 0.0, color("#ff2b18")))
+	torus(sight, "ReticleRing", 0.012, 0.016, Vector3(0, 0.07, -0.056), material(color("#ff5b45"), 0.2, 0.0, color("#ff2b18")), Vector3(PI * 0.5, 0, 0))
 	if kind == "dmr":
 		cylinder(sight, "Scope", 0.045, 0.28, Vector3(0, 0.10, 0), dark, Vector3(PI * 0.5, 0, 0), 16)
 		cylinder(sight, "ScopeLens", 0.052, 0.018, Vector3(0, 0.10, -0.15), lens_mat, Vector3(PI * 0.5, 0, 0), 16)
+	var iron_sights = Node3D.new()
+	iron_sights.name = "IronSights"
+	iron_sights.visible = false
+	root.add_child(iron_sights)
+	box(iron_sights, "RearSight", Vector3(0.10, 0.06, 0.025), Vector3(0, body_height * 0.5 + 0.13, length * 0.18), dark)
+	box(iron_sights, "FrontSight", Vector3(0.025, 0.09, 0.025), Vector3(0, body_height * 0.5 + 0.115, -length * 0.30), dark)
+	box(iron_sights, "FrontSightDot", Vector3(0.012, 0.012, 0.008), Vector3(0, body_height * 0.5 + 0.15, -length * 0.30 - 0.016), material(color("#ff5b45"), 0.2, 0.0, color("#ff2b18")))
 	var muzzle = Node3D.new()
 	muzzle.name = "Muzzle"
 	muzzle.position = Vector3(0, 0.018, barrel_z - barrel_length * 0.5 - 0.04)
@@ -193,41 +421,59 @@ static func build_weapon(index: int, first_person: bool = false) -> Node3D:
 	if first_person:
 		var sleeve = textured_material(color("#46543a"), color("#273321"), 2, 0.9)
 		var glove = material(color("#171a1c"), 0.9)
-		box(root, "RightSleeve", Vector3(0.13, 0.13, 0.42), Vector3(0.17, -0.22, 0.30), sleeve, false, Vector3(-0.35, 0.2, -0.35))
+		capsule(root, "RightSleeve", 0.065, 0.42, Vector3(0.17, -0.22, 0.30), sleeve, Vector3(PI * 0.5 - 0.35, 0.2, -0.35))
 		sphere(root, "RightGlove", 0.075, Vector3(0.04, -0.10, 0.13), glove, Vector3(0.8, 0.75, 1.2))
-		box(root, "LeftSleeve", Vector3(0.12, 0.12, 0.38), Vector3(-0.18, -0.18, -0.20), sleeve, false, Vector3(-0.5, -0.2, 0.45))
+		capsule(root, "LeftSleeve", 0.060, 0.38, Vector3(-0.18, -0.18, -0.20), sleeve, Vector3(PI * 0.5 - 0.50, -0.2, 0.45))
 		sphere(root, "LeftGlove", 0.07, Vector3(-0.04, -0.08, handguard_z), glove, Vector3(0.8, 0.75, 1.2))
-		root.scale = Vector3(0.82, 0.82, 0.82)
+		root.scale = Vector3(0.72, 0.72, 0.72)
 	return root
 
 static func build_character(team: int, weapon_index: int) -> Node3D:
 	var root = Node3D.new()
 	root.name = "Character"
 	var uniform = textured_material(color("#46543a") if team == 0 else color("#3b3540"), color("#202a1c") if team == 0 else color("#711f28"), 2, 0.92)
-	var vest = material(color("#242b25") if team == 0 else color("#211d22"), 0.88)
+	var vest = textured_material(color("#242b25") if team == 0 else color("#211d22"), color("#111713"), 3, 0.88, 0.10)
 	var skin = material(color("#a87552") if team == 0 else color("#8d624c"), 0.9)
 	var dark = material(color("#151a1c"), 0.82)
 	var boot = material(color("#20211e"), 0.95)
-	var left_leg = box(root, "LeftLeg", Vector3(0.22, 0.72, 0.25), Vector3(-0.16, 0.43, 0), uniform)
-	var right_leg = box(root, "RightLeg", Vector3(0.22, 0.72, 0.25), Vector3(0.16, 0.43, 0), uniform)
+	var metal = material(color("#59636d"), 0.32, 0.78)
+	capsule(root, "LeftLeg", 0.11, 0.72, Vector3(-0.16, 0.43, 0), uniform)
+	capsule(root, "RightLeg", 0.11, 0.72, Vector3(0.16, 0.43, 0), uniform)
 	box(root, "LeftBoot", Vector3(0.24, 0.18, 0.36), Vector3(-0.16, 0.10, -0.05), boot)
 	box(root, "RightBoot", Vector3(0.24, 0.18, 0.36), Vector3(0.16, 0.10, -0.05), boot)
-	box(root, "Torso", Vector3(0.56, 0.65, 0.32), Vector3(0, 1.15, 0), uniform)
+	box(root, "LeftSole", Vector3(0.25, 0.06, 0.38), Vector3(-0.16, 0.03, -0.05), dark)
+	box(root, "RightSole", Vector3(0.25, 0.06, 0.38), Vector3(0.16, 0.03, -0.05), dark)
+	sphere(root, "LeftKneePad", 0.12, Vector3(-0.16, 0.43, -0.13), dark, Vector3(1.0, 0.70, 0.45))
+	sphere(root, "RightKneePad", 0.12, Vector3(0.16, 0.43, -0.13), dark, Vector3(1.0, 0.70, 0.45))
+	capsule(root, "Torso", 0.28, 0.65, Vector3(0, 1.15, 0), uniform, Vector3.ZERO, Vector3(1.0, 1.0, 0.65))
 	box(root, "PlateCarrier", Vector3(0.59, 0.43, 0.37), Vector3(0, 1.18, -0.01), vest)
+	box(root, "ChestPlate", Vector3(0.42, 0.30, 0.06), Vector3(0, 1.22, -0.22), vest)
+	box(root, "BackPlate", Vector3(0.48, 0.40, 0.12), Vector3(0, 1.18, 0.20), vest)
+	box(root, "Backpack", Vector3(0.42, 0.48, 0.18), Vector3(0, 1.18, 0.30), dark)
 	for x in [-0.18, 0, 0.18]:
-		box(root, "Pouch" + str(x), Vector3(0.14, 0.17, 0.08), Vector3(x, 1.05, -0.23), dark)
-	var left_arm = box(root, "LeftArm", Vector3(0.18, 0.58, 0.20), Vector3(-0.39, 1.16, -0.08), uniform, false, Vector3(-0.45, 0, -0.18))
-	var right_arm = box(root, "RightArm", Vector3(0.18, 0.58, 0.20), Vector3(0.39, 1.16, -0.08), uniform, false, Vector3(-0.65, 0, 0.18))
+		box(root, "Pouch" + str(x), Vector3(0.14, 0.17, 0.08), Vector3(x, 1.05, -0.25), dark)
+	capsule(root, "LeftArm", 0.085, 0.58, Vector3(-0.39, 1.16, -0.08), uniform, Vector3(-0.45, 0, -0.18))
+	capsule(root, "RightArm", 0.085, 0.58, Vector3(0.39, 1.16, -0.08), uniform, Vector3(-0.65, 0, 0.18))
+	sphere(root, "LeftShoulderPad", 0.14, Vector3(-0.36, 1.35, 0), vest, Vector3(1.0, 0.65, 1.0))
+	sphere(root, "RightShoulderPad", 0.14, Vector3(0.36, 1.35, 0), vest, Vector3(1.0, 0.65, 1.0))
+	sphere(root, "LeftElbowPad", 0.10, Vector3(-0.39, 1.02, -0.12), dark, Vector3(1.0, 0.70, 0.60))
+	sphere(root, "RightElbowPad", 0.10, Vector3(0.39, 1.02, -0.12), dark, Vector3(1.0, 0.70, 0.60))
 	sphere(root, "LeftHand", 0.09, Vector3(-0.30, 0.92, -0.30), dark)
 	sphere(root, "RightHand", 0.09, Vector3(0.28, 0.98, -0.28), dark)
+	box(root, "Belt", Vector3(0.58, 0.10, 0.34), Vector3(0, 0.88, 0), dark)
+	for x in [-0.20, 0, 0.20]:
+		box(root, "BeltPouch" + str(x), Vector3(0.13, 0.14, 0.07), Vector3(x, 0.88, -0.19), vest)
 	sphere(root, "Head", 0.22, Vector3(0, 1.72, 0), skin, Vector3(0.9, 1.05, 0.9))
 	sphere(root, "Helmet", 0.25, Vector3(0, 1.82, 0.02), uniform, Vector3(1.0, 0.62, 1.0))
+	torus(root, "HelmetRim", 0.22, 0.27, Vector3(0, 1.72, 0.02), uniform)
 	box(root, "HelmetRail", Vector3(0.34, 0.045, 0.08), Vector3(0, 1.84, -0.19), dark)
-	box(root, "Visor", Vector3(0.30, 0.075, 0.035), Vector3(0, 1.73, -0.20), material(color("#172b38"), 0.18, 0.65))
+	cylinder(root, "NVGMount", 0.035, 0.12, Vector3(0, 1.86, -0.22), metal, Vector3(PI * 0.5, 0, 0), 10)
+	box(root, "Visor", Vector3(0.30, 0.075, 0.035), Vector3(0, 1.73, -0.20), material(color("#172b38"), 0.18, 0.65, color("#102b45")))
+	box(root, "GoggleStrap", Vector3(0.46, 0.045, 0.05), Vector3(0, 1.74, 0.02), dark)
 	if team == 0:
-		box(root, "FlagBlue", Vector3(0.12, 0.055, 0.012), Vector3(-0.20, 1.34, -0.205), material(color("#0038a8")))
-		box(root, "FlagRed", Vector3(0.12, 0.055, 0.012), Vector3(-0.20, 1.28, -0.205), material(color("#ce1126")))
-		box(root, "FlagStar", Vector3(0.025, 0.025, 0.014), Vector3(-0.24, 1.34, -0.215), material(color("#fcd116"), 0.4, 0.0, color("#fcd116")))
+		box(root, "FlagBlue", Vector3(0.12, 0.055, 0.012), Vector3(-0.20, 1.34, -0.255), material(color("#0038a8")))
+		box(root, "FlagRed", Vector3(0.12, 0.055, 0.012), Vector3(-0.20, 1.28, -0.255), material(color("#ce1126")))
+		box(root, "FlagStar", Vector3(0.025, 0.025, 0.014), Vector3(-0.24, 1.34, -0.265), material(color("#fcd116"), 0.4, 0.0, color("#fcd116")))
 	else:
 		box(root, "Mask", Vector3(0.28, 0.16, 0.04), Vector3(0, 1.62, -0.20), dark)
 		box(root, "FactionBand", Vector3(0.20, 0.07, 0.025), Vector3(0.39, 1.30, -0.19), material(color("#8f1717"), 0.7, 0.0, color("#3d0808")))
@@ -271,11 +517,13 @@ static func build_map(parent: Node3D, map_index: int) -> Dictionary:
 	var root = Node3D.new()
 	root.name = "Map_Harbor" if map_index == 0 else "Map_Highland"
 	parent.add_child(root)
-	var ground_mat = textured_material(color("#555b5c") if map_index == 0 else color("#59634b"), color("#303838"), 3 if map_index == 0 else 2, 0.96)
-	var wall_mat = textured_material(color("#77716a") if map_index == 0 else color("#6b6254"), color("#45433f"), 1, 0.92)
-	var metal_mat = textured_material(color("#46616a") if map_index == 0 else color("#596047"), color("#26363c"), 4, 0.55, 0.45)
-	var crate_mat = textured_material(color("#76613f"), color("#3e3425"), 3, 0.88)
-	var concrete = textured_material(color("#85837b"), color("#55564f"), 1, 0.95)
+	var ground_mat = world_material(color("#555b5c") if map_index == 0 else color("#59634b"), color("#303838"), 3 if map_index == 0 else 2, 0.96, 0.0, 0.28)
+	var wall_mat = world_material(color("#77716a") if map_index == 0 else color("#6b6254"), color("#45433f"), 1, 0.92, 0.0, 0.45)
+	var metal_mat = world_material(color("#46616a") if map_index == 0 else color("#596047"), color("#26363c"), 4, 0.55, 0.45, 0.65)
+	var crate_mat = world_material(color("#76613f"), color("#3e3425"), 3, 0.88, 0.0, 0.85)
+	var concrete = world_material(color("#85837b"), color("#55564f"), 1, 0.95, 0.0, 0.50)
+	var glass = material(color("#172b38"), 0.18, 0.65, color("#102b45"))
+	glass.emission_energy_multiplier = 0.45
 	var data = {"root": root, "sites": [], "nav": [], "bounds": 36.0 if map_index == 0 else 40.0}
 	var bounds = data.bounds
 	box(root, "Ground", Vector3(bounds * 2.0, 0.6, bounds * 2.0), Vector3(0, -0.31, 0), ground_mat, true)
@@ -293,29 +541,35 @@ static func build_map(parent: Node3D, map_index: int) -> Dictionary:
 		]
 		for i in range(buildings.size()):
 			var b = buildings[i]
-			box(root, "Warehouse" + str(i), b[0], b[1], wall_mat, true)
-			box(root, "WarehouseRoof" + str(i), b[0] + Vector3(0.5, 0.25, 0.5), b[1] + Vector3(0, b[0].y * 0.5 + 0.12, 0), metal_mat)
+			trimmed_box(root, "Warehouse" + str(i), b[0], b[1], wall_mat, metal_mat, true)
+			trimmed_box(root, "WarehouseRoof" + str(i), b[0] + Vector3(0.5, 0.25, 0.5), b[1] + Vector3(0, b[0].y * 0.5 + 0.12, 0), metal_mat, wall_mat)
+			add_facade_details(root, b[1], b[0], glass, metal_mat)
 		for i in range(12):
 			var x = -27.0 + (i % 4) * 17.0
 			var z = -22.0 + floori(float(i) / 4.0) * 20.0
 			var pos = Vector3(x + (i % 2) * 2.0, 1.1, z)
-			box(root, "Container" + str(i), Vector3(5.5, 2.2, 2.5), pos, metal_mat if i % 2 == 0 else crate_mat, true, Vector3(0, 0.12 * (i % 3), 0))
+			var rotation_y = 0.12 * (i % 3)
+			var accent = crate_mat if i % 2 == 0 else metal_mat
+			trimmed_box(root, "Container" + str(i), Vector3(5.5, 2.2, 2.5), pos, metal_mat if i % 2 == 0 else crate_mat, metal_mat, true, Vector3(0, rotation_y, 0))
+			add_container_details(root, pos, Vector3(5.5, 2.2, 2.5), rotation_y, metal_mat, accent)
 		for i in range(18):
 			var angle = i * 2.4
 			var pos = Vector3(sin(angle) * (10 + i % 5 * 3), 0.65, cos(angle) * (9 + i % 4 * 4))
-			box(root, "Barrier" + str(i), Vector3(2.8, 1.3, 0.65), pos, concrete, true, Vector3(0, angle, 0))
+			trimmed_box(root, "Barrier" + str(i), Vector3(2.8, 1.3, 0.65), pos, concrete, metal_mat, true, Vector3(0, angle, 0))
 		for i in range(10):
 			var pos = Vector3(-25 + i * 5.5, 0.55, 3 + sin(i) * 4)
-			box(root, "Crate" + str(i), Vector3(1.1, 1.1, 1.1), pos, crate_mat, true, Vector3(0, i * 0.3, 0))
+			trimmed_box(root, "Crate" + str(i), Vector3(1.1, 1.1, 1.1), pos, crate_mat, metal_mat, true, Vector3(0, i * 0.3, 0))
 		data.nav = [Vector3(0, 0, 24), Vector3(-15, 0, 15), Vector3(15, 0, 15), Vector3(-20, 0, -5), Vector3(20, 0, -5), Vector3(0, 0, 0), Vector3(-15, 0, -18), Vector3(15, 0, -18), Vector3(0, 0, -25)]
 	else:
 		data.player_spawn = Vector3(0, 0.1, 33)
 		data.enemy_spawn = Vector3(0, 0.1, -33)
 		data.sites = [add_site(root, "A", Vector3(-22, 0, -15)), add_site(root, "B", Vector3(22, 0, 15))]
-		box(root, "RelayHall", Vector3(18, 4.5, 12), Vector3(0, 2.25, -18), wall_mat, true)
-		box(root, "RelayRoof", Vector3(19, 0.3, 13), Vector3(0, 4.6, -18), metal_mat)
-		box(root, "OperationsBlock", Vector3(12, 3.0, 9), Vector3(-23, 1.5, 19), concrete, true)
-		box(root, "OperationsRoof", Vector3(13, 0.25, 10), Vector3(-23, 3.1, 19), metal_mat)
+		trimmed_box(root, "RelayHall", Vector3(18, 4.5, 12), Vector3(0, 2.25, -18), wall_mat, metal_mat, true)
+		trimmed_box(root, "RelayRoof", Vector3(19, 0.3, 13), Vector3(0, 4.6, -18), metal_mat, wall_mat)
+		add_facade_details(root, Vector3(0, 2.25, -18), Vector3(18, 4.5, 12), glass, metal_mat)
+		trimmed_box(root, "OperationsBlock", Vector3(12, 3.0, 9), Vector3(-23, 1.5, 19), concrete, metal_mat, true)
+		trimmed_box(root, "OperationsRoof", Vector3(13, 0.25, 10), Vector3(-23, 3.1, 19), metal_mat, concrete)
+		add_facade_details(root, Vector3(-23, 1.5, 19), Vector3(12, 3.0, 9), glass, metal_mat)
 		for i in range(16):
 			var angle = i * 2.1
 			var radius = 10.0 + (i % 4) * 5.0
@@ -324,12 +578,14 @@ static func build_map(parent: Node3D, map_index: int) -> Dictionary:
 		for i in range(8):
 			var x = -28 + (i % 4) * 18
 			var z = -5 + floori(float(i) / 4.0) * 22
-			box(root, "TrenchWall" + str(i), Vector3(7, 1.0, 0.7), Vector3(x, 0.5, z), concrete, true, Vector3(0, 0.25 * i, 0))
+			trimmed_box(root, "TrenchWall" + str(i), Vector3(7, 1.0, 0.7), Vector3(x, 0.5, z), concrete, metal_mat, true, Vector3(0, 0.25 * i, 0))
 		for i in range(4):
 			var pos = Vector3(-27 + i * 18, 3.0, 0 if i % 2 == 0 else -28)
 			cylinder(root, "TowerLeg" + str(i), 0.18, 6.0, pos, metal_mat, Vector3.ZERO, 8)
-			box(root, "TowerPlatform" + str(i), Vector3(3, 0.25, 3), pos + Vector3(0, 3.0, 0), metal_mat)
+			trimmed_box(root, "TowerPlatform" + str(i), Vector3(3, 0.25, 3), pos + Vector3(0, 3.0, 0), metal_mat, concrete)
 		data.nav = [Vector3(0, 0, 28), Vector3(-18, 0, 18), Vector3(18, 0, 18), Vector3(-22, 0, -12), Vector3(22, 0, -12), Vector3(0, 0, 0), Vector3(-12, 0, -25), Vector3(12, 0, -25), Vector3(0, 0, -30)]
+	add_ground_details(root, bounds)
+	add_props(root, map_index, metal_mat, crate_mat, concrete)
 	return data
 
 static func make_sound(kind: String) -> AudioStreamWAV:
