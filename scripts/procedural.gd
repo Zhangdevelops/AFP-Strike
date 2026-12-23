@@ -322,15 +322,32 @@ static func label(parent: Node3D, node_name: String, text: String, pos: Vector3,
 
 static func weapon_data() -> Array:
 	return [
-		{"name": "AK-47", "kind": "ak", "damage": 34.0, "rate": 0.105, "mag": 30, "reserve": 120, "reload": 2.2, "spread": 0.018, "recoil": 0.025, "range": 90.0, "auto": true, "pellets": 1, "zoom": 1.15},
-		{"name": "M4A1", "kind": "m4", "damage": 26.0, "rate": 0.075, "mag": 30, "reserve": 150, "reload": 1.9, "spread": 0.012, "recoil": 0.016, "range": 100.0, "auto": true, "pellets": 1, "zoom": 1.25},
-		{"name": "MP5", "kind": "smg", "damage": 20.0, "rate": 0.065, "mag": 30, "reserve": 150, "reload": 1.7, "spread": 0.014, "recoil": 0.012, "range": 65.0, "auto": true, "pellets": 1, "zoom": 1.1},
-		{"name": "M870", "kind": "shotgun", "damage": 18.0, "rate": 0.8, "mag": 6, "reserve": 36, "reload": 2.8, "spread": 0.065, "recoil": 0.06, "range": 35.0, "auto": false, "pellets": 8, "zoom": 1.05},
-		{"name": "M14 DMR", "kind": "dmr", "damage": 65.0, "rate": 0.42, "mag": 10, "reserve": 60, "reload": 2.4, "spread": 0.006, "recoil": 0.045, "range": 140.0, "auto": false, "pellets": 1, "zoom": 2.2},
-		{"name": "M9 Sidearm", "kind": "pistol", "damage": 28.0, "rate": 0.22, "mag": 15, "reserve": 75, "reload": 1.5, "spread": 0.02, "recoil": 0.02, "range": 55.0, "auto": false, "pellets": 1, "zoom": 1.1}
+		{"name": "AK-47", "kind": "ak", "damage": 34.0, "rate": 0.105, "mag": 30, "reserve": 120, "reload": 2.2, "spread": 0.018, "recoil": 0.025, "range": 90.0, "auto": true, "pellets": 1, "zoom": 1.15, "optics": ["iron", "holo"], "default_optic": "holo"},
+		{"name": "M4A1", "kind": "m4", "damage": 26.0, "rate": 0.075, "mag": 30, "reserve": 150, "reload": 1.9, "spread": 0.012, "recoil": 0.016, "range": 100.0, "auto": true, "pellets": 1, "zoom": 1.25, "optics": ["iron", "holo", "scope"], "default_optic": "holo", "scope_zoom": 2.4},
+		{"name": "MP5", "kind": "smg", "damage": 20.0, "rate": 0.065, "mag": 30, "reserve": 150, "reload": 1.7, "spread": 0.014, "recoil": 0.012, "range": 65.0, "auto": true, "pellets": 1, "zoom": 1.1, "optics": ["iron", "holo"], "default_optic": "holo"},
+		{"name": "M870", "kind": "shotgun", "damage": 18.0, "rate": 0.8, "mag": 6, "reserve": 36, "reload": 2.8, "spread": 0.065, "recoil": 0.06, "range": 35.0, "auto": false, "pellets": 8, "zoom": 1.05, "optics": ["iron"], "default_optic": "iron"},
+		{"name": "M14 DMR", "kind": "dmr", "damage": 65.0, "rate": 0.42, "mag": 10, "reserve": 60, "reload": 2.4, "spread": 0.006, "recoil": 0.045, "range": 140.0, "auto": false, "pellets": 1, "zoom": 2.2, "optics": ["iron", "scope"], "default_optic": "scope", "scope_zoom": 3.2},
+		{"name": "M9 Sidearm", "kind": "pistol", "damage": 28.0, "rate": 0.22, "mag": 15, "reserve": 75, "reload": 1.5, "spread": 0.02, "recoil": 0.02, "range": 55.0, "auto": false, "pellets": 1, "zoom": 1.1, "optics": ["iron"], "default_optic": "iron"}
 	]
 
-static func build_weapon(index: int, first_person: bool = false) -> Node3D:
+static func capsule_between(parent: Node3D, node_name: String, start: Vector3, end: Vector3, radius: float, mat: Material) -> MeshInstance3D:
+	var delta = end - start
+	if delta.length_squared() < 0.0001:
+		return capsule(parent, node_name, radius, 0.01, (start + end) * 0.5, mat)
+	var limb = capsule(parent, node_name, radius, delta.length(), (start + end) * 0.5, mat)
+	limb.quaternion = Quaternion(Vector3.UP, delta.normalized())
+	return limb
+
+static func build_first_person_hand(parent: Node3D, prefix: String, hand_position: Vector3, glove: Material, accent: Material, left: bool) -> void:
+	var side = -1.0 if left else 1.0
+	box(parent, prefix + "Palm", Vector3(0.085, 0.09, 0.13), hand_position, glove, false, Vector3(-0.12, 0, side * 0.08))
+	for i in range(4):
+		var finger_position = hand_position + Vector3(-side * 0.035, 0.045 - i * 0.03, -0.055)
+		box(parent, prefix + "Finger" + str(i), Vector3(0.10, 0.024, 0.035), finger_position, accent, false, Vector3(0, 0, side * 0.12))
+	capsule(parent, prefix + "Thumb", 0.018, 0.075, hand_position + Vector3(side * 0.055, 0.015, -0.025), glove, Vector3(0, 0, side * 0.85))
+	box(parent, prefix + "KnucklePad", Vector3(0.075, 0.025, 0.045), hand_position + Vector3(side * 0.025, 0.052, -0.035), accent)
+
+static func build_weapon(index: int, first_person: bool = false, optic: String = "") -> Node3D:
 	var data = weapon_data()[clampi(index, 0, weapon_data().size() - 1)]
 	var kind = data.kind
 	var root = Node3D.new()
@@ -381,26 +398,48 @@ static func build_weapon(index: int, first_person: bool = false) -> Node3D:
 		box(root, "StockPad", Vector3(0.115, 0.16, 0.035), Vector3(0, -0.005, length * 0.58), dark)
 	else:
 		box(root, "Slide", Vector3(0.10, 0.055, 0.22), Vector3(0, 0.065, -0.03), steel)
-	var sight = Node3D.new()
-	sight.name = "HoloSight"
-	sight.position = Vector3(0, body_height * 0.5 + 0.09, -0.04)
-	root.add_child(sight)
-	box(sight, "SightBase", Vector3(0.11, 0.035, 0.15), Vector3.ZERO, dark)
-	for side in [-1, 1]:
-		box(sight, "SightPost" + str(side), Vector3(0.018, 0.11, 0.025), Vector3(side * 0.047, 0.07, -0.045), dark)
-	box(sight, "SightTop", Vector3(0.11, 0.018, 0.025), Vector3(0, 0.125, -0.045), dark)
+	var optics = data.get("optics", ["iron"])
+	var default_optic = data.get("default_optic", "iron")
+	var selected_optic = optic if optic != "" else default_optic
+	if not optics.has(selected_optic):
+		selected_optic = default_optic
 	var lens_mat = material(color("#4db6ff"), 0.12, 0.25, color("#123b66"))
 	lens_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	lens_mat.albedo_color = Color(0.3, 0.75, 1.0, 0.28)
-	box(sight, "Lens", Vector3(0.082, 0.075, 0.008), Vector3(0, 0.07, -0.047), lens_mat)
-	box(sight, "Reticle", Vector3(0.009, 0.009, 0.006), Vector3(0, 0.07, -0.054), material(color("#ff5b45"), 0.2, 0.0, color("#ff2b18")))
-	torus(sight, "ReticleRing", 0.012, 0.016, Vector3(0, 0.07, -0.056), material(color("#ff5b45"), 0.2, 0.0, color("#ff2b18")), Vector3(PI * 0.5, 0, 0))
-	if kind == "dmr":
-		cylinder(sight, "Scope", 0.045, 0.28, Vector3(0, 0.10, 0), dark, Vector3(PI * 0.5, 0, 0), 16)
-		cylinder(sight, "ScopeLens", 0.052, 0.018, Vector3(0, 0.10, -0.15), lens_mat, Vector3(PI * 0.5, 0, 0), 16)
+	if optics.has("holo"):
+		var sight = Node3D.new()
+		sight.name = "HoloSight"
+		sight.position = Vector3(0, body_height * 0.5 + 0.09, -0.04)
+		sight.set_meta("ads_height", sight.position.y + 0.07)
+		sight.visible = selected_optic == "holo"
+		root.add_child(sight)
+		box(sight, "SightBase", Vector3(0.11, 0.035, 0.15), Vector3.ZERO, dark)
+		for side in [-1, 1]:
+			box(sight, "SightPost" + str(side), Vector3(0.018, 0.11, 0.025), Vector3(side * 0.047, 0.07, -0.045), dark)
+		box(sight, "SightTop", Vector3(0.11, 0.018, 0.025), Vector3(0, 0.125, -0.045), dark)
+		box(sight, "Lens", Vector3(0.082, 0.075, 0.008), Vector3(0, 0.07, -0.047), lens_mat)
+		box(sight, "Reticle", Vector3(0.009, 0.009, 0.006), Vector3(0, 0.07, -0.054), material(color("#ff5b45"), 0.2, 0.0, color("#ff2b18")))
+		torus(sight, "ReticleRing", 0.012, 0.016, Vector3(0, 0.07, -0.056), material(color("#ff5b45"), 0.2, 0.0, color("#ff2b18")), Vector3(PI * 0.5, 0, 0))
+	if optics.has("scope"):
+		var scope = Node3D.new()
+		scope.name = "ScopeSight"
+		scope.position = Vector3(0, body_height * 0.5 + 0.13, -0.04)
+		scope.set_meta("ads_height", scope.position.y + 0.10)
+		scope.visible = selected_optic == "scope"
+		root.add_child(scope)
+		box(scope, "ScopeBase", Vector3(0.11, 0.035, 0.16), Vector3(0, -0.08, 0), dark)
+		var tube = cylinder(scope, "ScopeTube", 0.045, 0.28, Vector3(0, 0.10, 0), dark, Vector3(PI * 0.5, 0, 0), 16)
+		var tube_mesh = tube.mesh as CylinderMesh
+		if tube_mesh != null:
+			tube_mesh.cap_top = false
+			tube_mesh.cap_bottom = false
+		cylinder(scope, "ScopeLensFront", 0.052, 0.018, Vector3(0, 0.10, -0.15), lens_mat, Vector3(PI * 0.5, 0, 0), 16)
+		cylinder(scope, "ScopeLensBack", 0.045, 0.018, Vector3(0, 0.10, 0.15), lens_mat, Vector3(PI * 0.5, 0, 0), 16)
+		box(scope, "ScopeReticle", Vector3(0.006, 0.006, 0.008), Vector3(0, 0.10, -0.16), material(color("#ff5b45"), 0.2, 0.0, color("#ff2b18")))
 	var iron_sights = Node3D.new()
 	iron_sights.name = "IronSights"
-	iron_sights.visible = false
+	iron_sights.set_meta("ads_height", body_height * 0.5 + 0.15)
+	iron_sights.visible = selected_optic == "iron"
 	root.add_child(iron_sights)
 	box(iron_sights, "RearSight", Vector3(0.10, 0.06, 0.025), Vector3(0, body_height * 0.5 + 0.13, length * 0.18), dark)
 	box(iron_sights, "FrontSight", Vector3(0.025, 0.09, 0.025), Vector3(0, body_height * 0.5 + 0.115, -length * 0.30), dark)
@@ -421,11 +460,12 @@ static func build_weapon(index: int, first_person: bool = false) -> Node3D:
 	if first_person:
 		var sleeve = textured_material(color("#46543a"), color("#273321"), 2, 0.9)
 		var glove = material(color("#171a1c"), 0.9)
-		capsule(root, "RightSleeve", 0.065, 0.42, Vector3(0.17, -0.22, 0.30), sleeve, Vector3(PI * 0.5 - 0.35, 0.2, -0.35))
-		sphere(root, "RightGlove", 0.075, Vector3(0.04, -0.10, 0.13), glove, Vector3(0.8, 0.75, 1.2))
-		capsule(root, "LeftSleeve", 0.060, 0.38, Vector3(-0.18, -0.18, -0.20), sleeve, Vector3(PI * 0.5 - 0.50, -0.2, 0.45))
-		sphere(root, "LeftGlove", 0.07, Vector3(-0.04, -0.08, handguard_z), glove, Vector3(0.8, 0.75, 1.2))
-		root.scale = Vector3(0.72, 0.72, 0.72)
+		var accent = material(color("#343b36"), 0.82)
+		capsule_between(root, "RightSleeve", Vector3(0.22, -0.34, 0.42), Vector3(0.07, -0.12, 0.16), 0.072, sleeve)
+		build_first_person_hand(root, "Right", Vector3(0.055, -0.11, 0.14), glove, accent, false)
+		capsule_between(root, "LeftSleeve", Vector3(-0.22, -0.32, handguard_z + 0.38), Vector3(-0.07, -0.10, handguard_z), 0.065, sleeve)
+		build_first_person_hand(root, "Left", Vector3(-0.055, -0.09, handguard_z), glove, accent, true)
+		root.scale = Vector3(0.60, 0.60, 0.60)
 	return root
 
 static func build_character(team: int, weapon_index: int) -> Node3D:

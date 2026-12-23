@@ -24,7 +24,8 @@ var bob_time = 0.0
 var ads = false
 var trigger_pressed = false
 var muzzle_timer = 0.0
-var holographic = true
+var optic_selections: Array = []
+var current_optic = "iron"
 var footstep_distance = 0.0
 var shake_amount = 0.0
 var move_speed = 6.2
@@ -62,6 +63,7 @@ func _ready() -> void:
 	for weapon in weapons:
 		ammo.append(weapon.mag)
 		reserve.append(weapon.reserve)
+		optic_selections.append(weapon.get("default_optic", "iron"))
 	collision_layer = 2
 	collision_mask = 1 | 2 | 4
 	floor_snap_length = 0.35
@@ -110,8 +112,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func apply_look_delta(relative: Vector2) -> void:
 	if not alive:
 		return
-	var zoom = weapons[current_weapon].zoom if current_weapon >= 0 and current_weapon < weapons.size() else 1.0
-	var sensitivity = 0.0022 * lerpf(1.0, 1.0 / maxf(1.0, zoom), ads_blend)
+	var sensitivity = 0.0022 * lerpf(1.0, 1.0 / maxf(1.0, current_zoom()), ads_blend)
 	yaw -= relative.x * sensitivity
 	pitch = clampf(pitch - relative.y * sensitivity, -1.45, 1.45)
 	rotation.y = yaw
@@ -225,10 +226,11 @@ func _physics_process(delta: float) -> void:
 	update_visuals(delta, moving)
 
 func update_visuals(delta: float, moving: bool) -> void:
-	var weapon = weapons[current_weapon]
 	ads_blend = move_toward(ads_blend, 1.0 if ads else 0.0, delta * 8.0)
+	if weapon_model:
+		weapon_model.visible = not (current_optic == "scope" and ads_blend > 0.85)
 	var base_fov = 75.0 + (4.0 if sprinting else 0.0)
-	var target_fov = lerpf(base_fov, base_fov / weapon.zoom, ads_blend)
+	var target_fov = lerpf(base_fov, base_fov / current_zoom(), ads_blend)
 	camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * 12.0))
 	var hip_position = Vector3(0.30, -0.25, -0.58)
 	var ads_position = Vector3(0.0, -weapon_sight_height, -0.48)
@@ -353,35 +355,78 @@ func equip(index: int) -> void:
 		reload_tween.kill()
 	reload_magazine = null
 	current_weapon = index
+	current_optic = optic_selections[index] if index < optic_selections.size() else weapons[index].get("default_optic", "iron")
 	reloading = false
 	reload_remaining = 0.0
 	reload_total = 0.0
 	fire_cooldown = 0.18
 	if weapon_model:
 		weapon_model.queue_free()
-	weapon_model = Proc.build_weapon(index, true)
+	weapon_model = Proc.build_weapon(index, true, current_optic)
 	weapon_holder.add_child(weapon_model)
-	var lens = weapon_model.get_node_or_null("HoloSight/Lens")
-	if lens != null:
-		var sight = lens.get_parent() as Node3D
-		weapon_sight_height = (sight.position.y + lens.position.y) * weapon_model.scale.y
-	set_sight_visible(holographic)
+	set_optic(current_optic, false)
 	if main:
 		main.notify("EQUIPPED  //  " + weapons[index].name, "info")
+		if main.hud:
+			main.hud.refresh_optic_options()
 
-func set_sight_visible(enabled: bool) -> void:
+func optic_node_name(optic: String) -> String:
+	match optic:
+		"holo":
+			return "HoloSight"
+		"scope":
+			return "ScopeSight"
+		_:
+			return "IronSights"
+
+func current_zoom() -> float:
+	if current_weapon < 0 or current_weapon >= weapons.size():
+		return 1.0
+	var weapon = weapons[current_weapon]
+	if current_optic == "scope":
+		return float(weapon.get("scope_zoom", maxf(2.0, weapon.zoom * 1.5)))
+	if current_optic == "holo":
+		return maxf(1.05, weapon.zoom)
+	return 1.08
+
+func set_optic(optic: String, announce: bool = true) -> void:
+	if current_weapon < 0 or current_weapon >= weapons.size():
+		return
+	var optics = weapons[current_weapon].get("optics", ["iron"])
+	if not optics.has(optic):
+		return
+	current_optic = optic
+	optic_selections[current_weapon] = optic
 	if weapon_model:
-		var sight = weapon_model.get_node_or_null("HoloSight")
-		var iron_sights = weapon_model.get_node_or_null("IronSights")
-		if sight:
-			sight.visible = enabled
-		if iron_sights:
-			iron_sights.visible = not enabled
+		for optic_name in ["HoloSight", "ScopeSight", "IronSights"]:
+			var node = weapon_model.get_node_or_null(optic_name)
+			if node:
+				node.visible = optic_name == optic_node_name(optic)
+		var sight = weapon_model.get_node_or_null(optic_node_name(optic))
+		if sight and sight.has_meta("ads_height"):
+			weapon_sight_height = float(sight.get_meta("ads_height")) * weapon_model.scale.y
+	if announce and main:
+		main.notify("OPTIC  //  " + optic.to_upper(), "info")
+	if main and main.hud:
+		main.hud.refresh_optic_options()
+
+func set_optic_by_index(index: int) -> void:
+	if current_weapon < 0 or current_weapon >= weapons.size():
+		return
+	var optics = weapons[current_weapon].get("optics", ["iron"])
+	if index >= 0 and index < optics.size():
+		set_optic(optics[index])
 
 func toggle_sight() -> void:
-	holographic = not holographic
-	set_sight_visible(holographic)
-	main.notify("OPTIC  //  " + ("HOLOGRAPHIC" if holographic else "IRON"), "info")
+	if current_weapon < 0 or current_weapon >= weapons.size():
+		return
+	var optics = weapons[current_weapon].get("optics", ["iron"])
+	if optics.size() <= 1:
+		if main:
+			main.notify("OPTIC  //  " + current_optic.to_upper() + "  //  ONLY OPTION", "info")
+		return
+	var index = optics.find(current_optic)
+	set_optic(optics[(index + 1) % optics.size()])
 
 func take_damage(amount: float, attacker = null, headshot: bool = false) -> void:
 	if not alive:

@@ -1,7 +1,7 @@
 extends Control
 
 const TouchControls = preload("res://scripts/touch_controls.gd")
-const HUD_ELEMENT_NAMES = ["HEALTH", "AMMO", "WEAPON", "OBJECTIVE", "TIMER", "FEED"]
+const HUD_ELEMENT_NAMES = ["HEALTH", "AMMO", "WEAPON", "OBJECTIVE", "TIMER", "FEED", "FIRE", "ADS", "RELOAD", "USE", "JUMP", "SWAP", "SPRINT", "SLIDE", "JOYSTICK"]
 
 var main
 var touch_controls
@@ -33,6 +33,10 @@ var hud_accent = Color("#ffd47a")
 var hud_element_option: OptionButton
 var hud_x_slider: HSlider
 var hud_y_slider: HSlider
+var optic_option: OptionButton
+var default_hud_positions: Dictionary = {}
+var custom_hud_positions: Dictionary = {}
+var updating_optic_options = false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -44,6 +48,7 @@ func _ready() -> void:
 	build_pause()
 	build_round_panel()
 	build_game_hud()
+	resized.connect(_on_hud_resized)
 	show_menu()
 
 func make_label(text: String, font_size: int, tint: Color) -> Label:
@@ -132,9 +137,14 @@ func build_pause() -> void:
 	pause_panel = PanelContainer.new()
 	style_panel(pause_panel)
 	center.add_child(pause_panel)
+	var scroll = ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(440, 560)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	pause_panel.add_child(scroll)
 	var box = VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 14)
-	pause_panel.add_child(box)
+	scroll.add_child(box)
 	var title = make_label("PAUSED", 40, Color("#eef6ff"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
@@ -172,6 +182,12 @@ func build_pause() -> void:
 	hud_theme_option.custom_minimum_size = Vector2(360, 44)
 	hud_theme_option.item_selected.connect(_on_hud_theme_selected)
 	box.add_child(hud_theme_option)
+	var optic_label = make_label("WEAPON OPTIC", 16, Color("#a9b8c9"))
+	box.add_child(optic_label)
+	optic_option = OptionButton.new()
+	optic_option.custom_minimum_size = Vector2(360, 44)
+	optic_option.item_selected.connect(_on_optic_selected)
+	box.add_child(optic_option)
 	var hud_element_label = make_label("HUD ELEMENT", 16, Color("#a9b8c9"))
 	box.add_child(hud_element_label)
 	hud_element_option = OptionButton.new()
@@ -198,6 +214,11 @@ func build_pause() -> void:
 	hud_y_slider.custom_minimum_size = Vector2(360, 24)
 	hud_y_slider.value_changed.connect(_on_hud_position_changed)
 	box.add_child(hud_y_slider)
+	var reset_positions = Button.new()
+	reset_positions.text = "RESET HUD POSITIONS"
+	style_button(reset_positions)
+	reset_positions.pressed.connect(reset_hud_positions)
+	box.add_child(reset_positions)
 	pause_panel.visible = false
 
 func build_round_panel() -> void:
@@ -276,6 +297,8 @@ func build_game_hud() -> void:
 	interaction_bar.show_percentage = false
 	interaction_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game_root.add_child(interaction_bar)
+	for element_name in ["HEALTH", "AMMO", "WEAPON", "OBJECTIVE", "TIMER", "FEED"]:
+		default_hud_positions[element_name] = hud_element_controls()[element_name].position
 	hud_element_option.selected = 0
 	_on_hud_element_selected(0)
 	apply_hud_scale()
@@ -334,8 +357,8 @@ func apply_hud_theme() -> void:
 			label.add_theme_color_override("font_color", hud_accent)
 	queue_redraw()
 
-func hud_element_labels() -> Dictionary:
-	return {
+func hud_element_controls() -> Dictionary:
+	var controls = {
 		"HEALTH": health_label,
 		"AMMO": ammo_label,
 		"WEAPON": weapon_label,
@@ -343,19 +366,64 @@ func hud_element_labels() -> Dictionary:
 		"TIMER": timer_label,
 		"FEED": feed_label
 	}
+	for button in touch_controls.element_buttons():
+		controls[str(button.name)] = button
+	return controls
 
-func _on_hud_element_selected(index: int) -> void:
-	if index < 0 or index >= HUD_ELEMENT_NAMES.size():
+func hud_element_size(element_name: String) -> Vector2:
+	if element_name == "JOYSTICK":
+		return touch_controls.get_element_size(element_name)
+	var control = hud_element_controls().get(element_name)
+	if control == null:
+		return Vector2.ZERO
+	var control_size = control.size
+	if control_size.x <= 0.0 or control_size.y <= 0.0:
+		control_size = control.get_combined_minimum_size()
+	return control_size
+
+func hud_element_position(element_name: String) -> Vector2:
+	if element_name == "JOYSTICK" or touch_controls.get_element_control(element_name) != null:
+		return touch_controls.get_element_position(element_name)
+	var control = hud_element_controls().get(element_name)
+	return control.position if control != null else Vector2.ZERO
+
+func set_hud_element_position(element_name: String, position: Vector2) -> void:
+	if element_name == "JOYSTICK" or touch_controls.get_element_control(element_name) != null:
+		touch_controls.set_element_position(element_name, position)
 		return
-	var labels = hud_element_labels()
-	var label = labels[HUD_ELEMENT_NAMES[index]]
-	if label == null or hud_x_slider == null or hud_y_slider == null:
+	var control = hud_element_controls().get(element_name)
+	if control == null:
 		return
 	var viewport_size = get_viewport().get_visible_rect().size
-	hud_x_slider.max_value = viewport_size.x
-	hud_y_slider.max_value = viewport_size.y
-	hud_x_slider.set_value_no_signal(label.position.x)
-	hud_y_slider.set_value_no_signal(label.position.y)
+	var element_size = hud_element_size(element_name)
+	var maximum = Vector2(maxf(0.0, viewport_size.x - element_size.x), maxf(0.0, viewport_size.y - element_size.y))
+	var clamped = Vector2(clampf(position.x, 0.0, maximum.x), clampf(position.y, 0.0, maximum.y))
+	control.position = clamped
+	if viewport_size.x > 0.0 and viewport_size.y > 0.0:
+		custom_hud_positions[element_name] = clamped / viewport_size
+
+func _on_hud_resized() -> void:
+	if game_root == null:
+		return
+	var viewport_size = get_viewport().get_visible_rect().size
+	for element_name in custom_hud_positions.keys():
+		var control = hud_element_controls().get(element_name)
+		if control == null or element_name == "JOYSTICK" or touch_controls.get_element_control(element_name) != null:
+			continue
+		var normalized = custom_hud_positions[element_name]
+		set_hud_element_position(element_name, Vector2(normalized.x * viewport_size.x, normalized.y * viewport_size.y))
+
+func _on_hud_element_selected(index: int) -> void:
+	if index < 0 or index >= HUD_ELEMENT_NAMES.size() or hud_x_slider == null or hud_y_slider == null:
+		return
+	var element_name = HUD_ELEMENT_NAMES[index]
+	var element_size = hud_element_size(element_name)
+	var position = hud_element_position(element_name)
+	var viewport_size = get_viewport().get_visible_rect().size
+	hud_x_slider.max_value = maxf(0.0, viewport_size.x - element_size.x)
+	hud_y_slider.max_value = maxf(0.0, viewport_size.y - element_size.y)
+	hud_x_slider.set_value_no_signal(clampf(position.x, 0.0, hud_x_slider.max_value))
+	hud_y_slider.set_value_no_signal(clampf(position.y, 0.0, hud_y_slider.max_value))
 
 func _on_hud_position_changed(_value: float) -> void:
 	if hud_element_option == null or hud_x_slider == null or hud_y_slider == null:
@@ -363,10 +431,39 @@ func _on_hud_position_changed(_value: float) -> void:
 	var index = hud_element_option.selected
 	if index < 0 or index >= HUD_ELEMENT_NAMES.size():
 		return
-	var labels = hud_element_labels()
-	var label = labels[HUD_ELEMENT_NAMES[index]]
-	if label != null:
-		label.position = Vector2(hud_x_slider.value, hud_y_slider.value)
+	set_hud_element_position(HUD_ELEMENT_NAMES[index], Vector2(hud_x_slider.value, hud_y_slider.value))
+
+func reset_hud_positions() -> void:
+	custom_hud_positions.clear()
+	for element_name in default_hud_positions:
+		var control = hud_element_controls().get(element_name)
+		if control != null:
+			control.position = default_hud_positions[element_name]
+	touch_controls.reset_positions()
+	_on_hud_element_selected(hud_element_option.selected)
+
+func refresh_optic_options() -> void:
+	if optic_option == null:
+		return
+	updating_optic_options = true
+	optic_option.clear()
+	if main == null or main.player == null or not is_instance_valid(main.player):
+		optic_option.add_item("NO WEAPON")
+		optic_option.disabled = true
+		updating_optic_options = false
+		return
+	optic_option.disabled = false
+	var player = main.player
+	var optics = player.weapons[player.current_weapon].get("optics", ["iron"])
+	for optic in optics:
+		optic_option.add_item(optic.to_upper())
+	optic_option.select(maxi(0, optics.find(player.current_optic)))
+	updating_optic_options = false
+
+func _on_optic_selected(index: int) -> void:
+	if updating_optic_options or main == null or main.player == null or not is_instance_valid(main.player):
+		return
+	main.player.set_optic_by_index(index)
 
 func show_menu() -> void:
 	menu_panel.visible = true
@@ -386,6 +483,7 @@ func show_pause() -> void:
 	pause_panel.visible = true
 	round_panel.visible = false
 	touch_controls.set_active(false)
+	refresh_optic_options()
 
 func show_round_over(winner: int, scores: Array) -> void:
 	round_result_label.text = ("AFP STRIKE WINS" if winner == 0 else "VESPER WINS") + "\n" + str(scores[0]) + "  —  " + str(scores[1])
@@ -445,7 +543,7 @@ func _process(delta: float) -> void:
 		else:
 			timer_label.text = str(main.scores[0]) + " : " + str(main.scores[1])
 		objective_label.text = main.objective_text()
-		weapon_label.text = player.weapons[player.current_weapon].name + "  //  " + ("HOLO" if player.holographic else "IRON")
+		weapon_label.text = player.weapons[player.current_weapon].name + "  //  " + player.current_optic.to_upper()
 		ammo_label.text = str(player.ammo[player.current_weapon]) + " / " + str(player.reserve[player.current_weapon])
 		if player.reloading:
 			interaction_label.text = "RELOADING  //  " + player.weapons[player.current_weapon].name
@@ -463,19 +561,50 @@ func _process(delta: float) -> void:
 			interaction_bar.value = 0
 	queue_redraw()
 
+func is_scope_active() -> bool:
+	return main.player != null and is_instance_valid(main.player) and main.player.current_optic == "scope" and main.player.ads_blend > 0.65
+
+func draw_scope_overlay(center: Vector2) -> void:
+	var player = main.player
+	var strength = clampf((player.ads_blend - 0.65) / 0.35, 0.0, 1.0)
+	var radius = minf(size.x, size.y) * 0.42
+	var outer_radius = size.length()
+	var segments = 64
+	for i in range(segments):
+		var angle_a = TAU * float(i) / segments
+		var angle_b = TAU * float(i + 1) / segments
+		var inner_a = center + Vector2(cos(angle_a), sin(angle_a)) * radius
+		var inner_b = center + Vector2(cos(angle_b), sin(angle_b)) * radius
+		var outer_a = center + Vector2(cos(angle_a), sin(angle_a)) * outer_radius
+		var outer_b = center + Vector2(cos(angle_b), sin(angle_b)) * outer_radius
+		draw_colored_polygon(PackedVector2Array([inner_a, outer_a, outer_b, inner_b]), Color(0, 0, 0, 0.96 * strength))
+	var reticle = Color(hud_accent.r, hud_accent.g, hud_accent.b, strength)
+	draw_arc(center, radius, 0.0, TAU, 96, reticle, 2.0, true)
+	draw_line(center + Vector2(-radius * 0.8, 0), center + Vector2(-12, 0), reticle, 1.0)
+	draw_line(center + Vector2(12, 0), center + Vector2(radius * 0.8, 0), reticle, 1.0)
+	draw_line(center + Vector2(0, -radius * 0.8), center + Vector2(0, -12), reticle, 1.0)
+	draw_line(center + Vector2(0, 12), center + Vector2(0, radius * 0.8), reticle, 1.0)
+	for i in range(-2, 3):
+		if i != 0:
+			draw_circle(center + Vector2(i * radius * 0.18, 0), 1.5, reticle)
+
 func _draw() -> void:
 	if main == null or not main.is_playing():
 		return
 	if damage_flash > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.65, 0.03, 0.02, damage_flash * 0.28))
 	var center = size * 0.5
-	var gap = 7.0 + (18.0 if main.player != null and is_instance_valid(main.player) and main.player.ads else 0.0)
-	var length = 10.0
-	var tint = Color(hud_tint.r, hud_tint.g, hud_tint.b, 0.85)
-	draw_line(center + Vector2(-gap - length, 0), center + Vector2(-gap, 0), tint, 2.0)
-	draw_line(center + Vector2(gap, 0), center + Vector2(gap + length, 0), tint, 2.0)
-	draw_line(center + Vector2(0, -gap - length), center + Vector2(0, -gap), tint, 2.0)
-	draw_line(center + Vector2(0, gap), center + Vector2(0, gap + length), tint, 2.0)
+	var scoped = is_scope_active()
+	if scoped:
+		draw_scope_overlay(center)
+	else:
+		var gap = 7.0 + (18.0 if main.player != null and is_instance_valid(main.player) and main.player.ads else 0.0)
+		var length = 10.0
+		var tint = Color(hud_tint.r, hud_tint.g, hud_tint.b, 0.85)
+		draw_line(center + Vector2(-gap - length, 0), center + Vector2(-gap, 0), tint, 2.0)
+		draw_line(center + Vector2(gap, 0), center + Vector2(gap + length, 0), tint, 2.0)
+		draw_line(center + Vector2(0, -gap - length), center + Vector2(0, -gap), tint, 2.0)
+		draw_line(center + Vector2(0, gap), center + Vector2(0, gap + length), tint, 2.0)
 	if hit_marker > 0.0:
 		var hit_color = Color(1.0, 0.35, 0.25, hit_marker * 5.0)
 		draw_line(center + Vector2(-8, -8), center + Vector2(-3, -3), hit_color, 2.0)

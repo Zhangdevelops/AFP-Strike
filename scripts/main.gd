@@ -35,6 +35,9 @@ var reloading_text = ""
 var respawn_queue = []
 var player_respawn_timer = 0.0
 var sound_cache = {}
+var navigation: AStar3D
+var navigation_points: Array = []
+var navigation_generation = 0
 
 func _ready() -> void:
 	randomize()
@@ -144,6 +147,10 @@ func build_world(selected_map: int) -> void:
 	world_root.name = "World"
 	add_child(world_root)
 	map_data = Proc.build_map(world_root, selected_map)
+	navigation_generation += 1
+	navigation = null
+	navigation_points.clear()
+	call_deferred("build_navigation", navigation_generation)
 	actors_root = Node3D.new()
 	actors_root.name = "Actors"
 	world_root.add_child(actors_root)
@@ -156,6 +163,104 @@ func build_world(selected_map: int) -> void:
 	allies.clear()
 	enemies.clear()
 	bomb = null
+
+func build_navigation(generation: int) -> void:
+	await get_tree().physics_frame
+	if generation != navigation_generation or not is_inside_tree() or map_data.is_empty():
+		return
+	navigation = AStar3D.new()
+	navigation_points.clear()
+	var candidates: Array = []
+	for point in map_data.get("nav", []):
+		candidates.append(point)
+	candidates.append(map_data.player_spawn)
+	candidates.append(map_data.enemy_spawn)
+	for site in map_data.sites:
+		candidates.append(site.position)
+	var bounds = float(map_data.get("bounds", 36.0))
+	var x = -bounds + 2.0
+	while x <= bounds - 2.0:
+		var z = -bounds + 2.0
+		while z <= bounds - 2.0:
+			candidates.append(Vector3(x, 0.1, z))
+			z += 4.0
+		x += 4.0
+	for candidate in candidates:
+		var point = candidate
+		point.y = 0.1
+		if not is_navigation_position_clear(point):
+			continue
+		var duplicate = false
+		for existing in navigation_points:
+			if existing.distance_to(point) < 0.5:
+				duplicate = true
+				break
+		if duplicate:
+			continue
+		var id = navigation_points.size()
+		navigation_points.append(point)
+		navigation.add_point(id, point)
+	for i in range(navigation_points.size()):
+		for j in range(i + 1, navigation_points.size()):
+			var distance = navigation_points[i].distance_to(navigation_points[j])
+			if distance > 6.0:
+				continue
+			var from = navigation_points[i] + Vector3(0, 1.0, 0)
+			var to = navigation_points[j] + Vector3(0, 1.0, 0)
+			if has_navigation_line(from, to):
+				navigation.connect_points(i, j)
+
+func is_navigation_position_clear(point: Vector3) -> bool:
+	var shape = CylinderShape3D.new()
+	shape.radius = 0.42
+	shape.height = 1.7
+	var query = PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(Basis.IDENTITY, point + Vector3(0, 0.95, 0))
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+func has_navigation_line(from: Vector3, to: Vector3) -> bool:
+	var query = PhysicsRayQueryParameters3D.create(from, to, 1)
+	query.collide_with_areas = false
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+func nearest_navigation_point(position: Vector3) -> int:
+	var best = -1
+	var best_score = INF
+	for i in range(navigation_points.size()):
+		var point = navigation_points[i]
+		var score = position.distance_to(point)
+		var from = position + Vector3(0, 1.0, 0)
+		var to = point + Vector3(0, 1.0, 0)
+		if not has_navigation_line(from, to):
+			score += 4.0
+		if score < best_score:
+			best_score = score
+			best = i
+	return best
+
+func find_navigation_path(from: Vector3, to: Vector3) -> Array:
+	if navigation == null or navigation_points.is_empty():
+		return [to]
+	var eye_offset = Vector3(0, 1.0, 0)
+	if has_navigation_line(from + eye_offset, to + eye_offset):
+		return [to]
+	var start_id = nearest_navigation_point(from)
+	var end_id = nearest_navigation_point(to)
+	if start_id < 0 or end_id < 0:
+		return [to]
+	var path: Array = []
+	for point in navigation.get_point_path(start_id, end_id):
+		path.append(point)
+	if path.is_empty():
+		return [to]
+	var last = path[path.size() - 1]
+	if has_navigation_line(last + eye_offset, to + eye_offset):
+		path.append(to)
+	return path
 
 func build_environment() -> void:
 	var environment = Environment.new()
@@ -496,7 +601,7 @@ func on_player_died(actor, attacker = null) -> void:
 		if scores[0] >= 20 or scores[1] >= 20:
 			end_round(0 if scores[0] >= 20 else 1)
 	else:
-		end_round(1)
+		check_round_elimination()
 
 func on_enemy_died(actor, attacker = null) -> void:
 	if bomb != null and is_instance_valid(bomb) and bomb.carrier == actor:

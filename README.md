@@ -22,10 +22,10 @@ No external assets or plugins are required.
 - **Space**: jump
 - **E (hold)**: pick up, plant, or defuse the bomb
 - **1–6**: switch weapons
-- **H**: toggle holographic/iron sights
+- **H**: cycle the current weapon's available optics
 - **Esc**: pause
 
-The pause menu includes HUD scale, color theme, and X/Y position controls for major HUD elements.
+The pause menu includes HUD scale, color theme, weapon optic selection, and X/Y position controls for HUD elements, touch buttons, and the joystick.
 
 ## Remake features
 
@@ -36,4 +36,6 @@ The pause menu includes HUD scale, color theme, and X/Y position controls for ma
 - Cinematic Forward+ lighting, shadows, fog, and color grading
 - Touch sprint and slide buttons
 - Two maps, Search & Destroy and Team Deathmatch modes
-- Six weapons with distinct handling
+- Six weapons with distinct handling and weapon-specific optics
+- Circular, icon-only touch buttons with customizable positions
+- NPC navigation, target memory, separation, and obstacle avoidance
