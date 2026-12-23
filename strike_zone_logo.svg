@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Strike Zone faction versus logo</title>
+  <desc id="desc">A circular game emblem split between a masked hostile faction and Philippine armed forces.</desc>
+  <defs>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f8ff"/>
+      <stop offset="0.25" stop-color="#6f8fb5"/>
+      <stop offset="0.5" stop-color="#202c40"/>
+      <stop offset="0.75" stop-color="#9fc5ff"/>
+      <stop offset="1" stop-color="#f4f8ff"/>
+    </linearGradient>
+    <radialGradient id="leftBg" cx="0.35" cy="0.35" r="0.9">
+      <stop offset="0" stop-color="#4a1517"/>
+      <stop offset="0.55" stop-color="#1b1013"/>
+      <stop offset="1" stop-color="#08090c"/>
+    </radialGradient>
+    <radialGradient id="rightBg" cx="0.65" cy="0.35" r="0.9">
+      <stop offset="0" stop-color="#173d68"/>
+      <stop offset="0.55" stop-color="#101d31"/>
+      <stop offset="1" stop-color="#070b12"/>
+    </radialGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#596573"/>
+      <stop offset="0.5" stop-color="#242c36"/>
+      <stop offset="1" stop-color="#10151c"/>
+    </linearGradient>
+    <pattern id="camoPattern" width="90" height="90" patternUnits="userSpaceOnUse">
+      <rect width="90" height="90" fill="#364228"/>
+      <ellipse cx="18" cy="20" rx="24" ry="14" fill="#253118" transform="rotate(25 18 20)"/>
+      <ellipse cx="66" cy="34" rx="28" ry="16" fill="#5c6b42" transform="rotate(-20 66 34)"/>
+      <ellipse cx="34" cy="72" rx="26" ry="15" fill="#4f5e36" transform="rotate(35 34 72)"/>
+    </pattern>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000000" flood-opacity="0.65"/>
+    </filter>
+    <clipPath id="badge">
+      <circle cx="512" cy="512" r="438"/>
+    </clipPath>
+  </defs>
+  <circle cx="512" cy="512" r="488" fill="#05070c" filter="url(#shadow)"/>
+  <circle cx="512" cy="512" r="470" fill="url(#ring)"/>
+  <circle cx="512" cy="512" r="438" fill="#0a101c"/>
+  <g clip-path="url(#badge)">
+    <rect x="74" y="74" width="438" height="876" fill="url(#leftBg)"/>
+    <rect x="512" y="74" width="438" height="876" fill="url(#rightBg)"/>
+    <path d="M512 74 L438 950 L512 950 Z" fill="#000000" opacity="0.22"/>
+    <path d="M512 74 L586 950 L512 950 Z" fill="#4da3ff" opacity="0.06"/>
+    <circle cx="280" cy="400" r="270" fill="#ff3b30" opacity="0.10"/>
+    <circle cx="744" cy="400" r="270" fill="#4da3ff" opacity="0.12"/>
+    <path d="M512 74 L512 950" stroke="#d7e6ff" stroke-opacity="0.25" stroke-width="4"/>
+  </g>
+  <circle cx="512" cy="512" r="438" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="3"/>
+  <circle cx="512" cy="512" r="462" fill="none" stroke="#05070c" stroke-opacity="0.65" stroke-width="10"/>
+  <text x="512" y="156" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="54" font-weight="900" letter-spacing="10" fill="#f2f7ff">STRIKE ZONE</text>
+  <text x="512" y="196" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="6" fill="#8fb7e8">FACTION CONFLICT</text>
+  <g>
+    <path d="M140 720 Q160 570 280 548 Q400 570 420 720 L420 780 L140 780 Z" fill="#17191d" stroke="#34383f" stroke-width="6"/>
+    <path d="M176 500 Q170 280 300 240 Q430 280 424 500 L400 610 Q300 660 200 610 Z" fill="#0d0f12" stroke="#3a3f47" stroke-width="6"/>
+    <path d="M210 480 Q210 320 300 290 Q390 320 390 480 L370 560 Q300 600 230 560 Z" fill="#17191d"/>
+    <path d="M224 392 Q300 350 376 392 L360 456 Q300 480 240 456 Z" fill="#9c6b46"/>
+    <ellipse cx="265" cy="410" rx="24" ry="13" fill="#f2f2f2"/>
+    <ellipse cx="335" cy="410" rx="24" ry="13" fill="#f2f2f2"/>
+    <circle cx="270" cy="412" r="7" fill="#0b0c0e"/>
+    <circle cx="330" cy="412" r="7" fill="#0b0c0e"/>
+    <path d="M232 382 L286 400" stroke="#111111" stroke-width="12" stroke-linecap="round"/>
+    <path d="M368 382 L314 400" stroke="#111111" stroke-width="12" stroke-linecap="round"/>
+    <path d="M220 470 Q300 520 380 470 L390 580 Q300 640 210 580 Z" fill="#111111"/>
+    <path d="M190 340 Q300 300 410 340 L400 382 Q300 350 200 382 Z" fill="#b01d1d"/>
+    <path d="M190 350 L130 410 L160 430 L215 380 Z" fill="#8f1717"/>
+    <path d="M405 350 L455 402 L430 425 L385 380 Z" fill="#8f1717"/>
+    <rect x="154" y="642" width="74" height="30" rx="6" fill="#b01d1d" transform="rotate(-18 154 642)"/>
+  </g>
+  <g>
+    <path d="M604 720 Q620 570 744 548 Q868 570 884 720 L884 780 L604 780 Z" fill="#2d3422" stroke="#556143" stroke-width="6"/>
+    <rect x="650" y="650" width="70" height="90" rx="10" fill="#23291a"/>
+    <rect x="724" y="650" width="70" height="90" rx="10" fill="#23291a"/>
+    <rect x="798" y="650" width="70" height="90" rx="10" fill="#23291a"/>
+    <rect x="704" y="500" width="80" height="100" fill="#b57e54"/>
+    <ellipse cx="744" cy="420" rx="110" ry="130" fill="#b57e54"/>
+    <circle cx="634" cy="420" r="24" fill="#a66f48"/>
+    <circle cx="854" cy="420" r="24" fill="#a66f48"/>
+    <path d="M620 380 Q630 230 744 220 Q858 230 868 380 L840 350 Q744 300 648 350 Z" fill="url(#camoPattern)" stroke="#556143" stroke-width="6"/>
+    <path d="M620 380 Q744 330 868 380 L860 410 Q744 360 628 410 Z" fill="#2a3320"/>
+    <rect x="724" y="246" width="40" height="54" rx="6" fill="#151618"/>
+    <rect x="714" y="236" width="60" height="18" rx="6" fill="#242a24"/>
+    <path d="M744 270 L754 296 L782 296 L760 313 L768 340 L744 323 L720 340 L728 313 L706 296 L734 296 Z" fill="#fcd116"/>
+    <ellipse cx="700" cy="420" rx="24" ry="13" fill="#f2f2f2"/>
+    <ellipse cx="788" cy="420" rx="24" ry="13" fill="#f2f2f2"/>
+    <circle cx="700" cy="420" r="7" fill="#0b0c0e"/>
+    <circle cx="788" cy="420" r="7" fill="#0b0c0e"/>
+    <path d="M670 392 L724 400" stroke="#4a2e1c" stroke-width="10" stroke-linecap="round"/>
+    <path d="M818 392 L764 400" stroke="#4a2e1c" stroke-width="10" stroke-linecap="round"/>
+    <path d="M744 424 L730 466 L754 466" fill="none" stroke="#8c5c39" stroke-width="8" stroke-linecap="round"/>
+    <path d="M704 492 Q744 510 784 492" fill="none" stroke="#6e4438" stroke-width="8" stroke-linecap="round"/>
+    <g transform="translate(792 600) rotate(12)">
+      <rect width="76" height="50" rx="4" fill="#0038a8"/>
+      <rect y="25" width="76" height="25" rx="4" fill="#ce1126"/>
+      <path d="M0 0 L38 25 L0 50 Z" fill="#ffffff"/>
+      <circle cx="12" cy="25" r="5" fill="#fcd116"/>
+      <circle cx="5" cy="12" r="2" fill="#fcd116"/>
+      <circle cx="5" cy="38" r="2" fill="#fcd116"/>
+      <circle cx="24" cy="25" r="2" fill="#fcd116"/>
+    </g>
+  </g>
+  <circle cx="512" cy="500" r="86" fill="#070b12" stroke="url(#ring)" stroke-width="8" filter="url(#shadow)"/>
+  <text x="512" y="536" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="76" font-weight="900" fill="#ffd47a">VS</text>
+  <path d="M150 760 L874 760 L920 900 L104 900 Z" fill="#05070c" fill-opacity="0.92" stroke="#6f8fb5" stroke-width="3"/>
+  <line x1="512" y1="790" x2="512" y2="870" stroke="#40516a" stroke-width="3"/>
+  <text x="300" y="842" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="46" font-weight="900" fill="#ff6a5a">TERRORIST</text>
+  <text x="724" y="828" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="34" font-weight="900" fill="#9fc5ff">PHILIPPINE</text>
+  <text x="724" y="868" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="34" font-weight="900" fill="#9fc5ff">ARMED FORCES</text>
+</svg>
