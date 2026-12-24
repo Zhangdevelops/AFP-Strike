@@ -221,7 +221,6 @@ func _process(_delta: float) -> void:
 		player = main.player
 	if player != null and is_instance_valid(player) and not player.alive:
 		_reset_touch()
-	queue_redraw()
 
 func set_enabled(value: bool) -> void:
 	enabled = value

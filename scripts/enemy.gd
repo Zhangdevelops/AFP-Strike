@@ -7,6 +7,8 @@ var team = 1
 var health = 100.0
 var alive = true
 var weapon_index = 0
+var weapon_stats: Dictionary = {}
+var time_since_damage = 0.0
 var model: Node3D
 var gun_mount: Node3D
 var weapon_model: Node3D
@@ -34,6 +36,7 @@ var last_stuck_position = Vector3.ZERO
 var jump_cooldown = 0.0
 
 func _ready() -> void:
+	weapon_stats = Proc.weapon_data()[weapon_index]
 	collision_layer = 2
 	collision_mask = 1 | 2 | 4
 	floor_snap_length = 0.35
@@ -66,6 +69,9 @@ func _physics_process(delta: float) -> void:
 	avoid_timer = maxf(0.0, avoid_timer - delta)
 	jump_cooldown = maxf(0.0, jump_cooldown - delta)
 	target_memory = maxf(0.0, target_memory - delta)
+	time_since_damage += delta
+	if time_since_damage > 5.0 and health < 100.0:
+		health = minf(100.0, health + 10.0 * delta)
 	if think_timer <= 0.0:
 		think_timer = randf_range(0.18, 0.32)
 		acquire_target()
@@ -95,8 +101,7 @@ func _physics_process(delta: float) -> void:
 				strafe_direction *= -1.0
 			if not bomb_carrier:
 				movement += Vector3(-flat_direction.z, 0, flat_direction.x) * strafe_direction * 0.65
-			var weapon = Proc.weapon_data()[weapon_index]
-			if fire_timer <= 0.0 and distance <= weapon.range:
+			if fire_timer <= 0.0 and distance <= weapon_stats.range:
 				shoot(target)
 		elif target_memory > 0.0:
 			destination = last_known_target_position
@@ -231,7 +236,7 @@ func face_direction(direction: Vector3, delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, wanted, minf(1.0, delta * 9.0))
 
 func shoot(victim) -> void:
-	var weapon = Proc.weapon_data()[weapon_index]
+	var weapon = weapon_stats
 	var origin = global_position + Vector3(0, 1.42, 0)
 	var aim = victim.global_position + Vector3(0, 1.15, 0)
 	var direction = (aim - origin).normalized()
@@ -274,6 +279,7 @@ func animate_model(delta: float, movement_amount: float) -> void:
 func take_damage(amount: float, attacker = null, headshot: bool = false) -> void:
 	if not alive:
 		return
+	time_since_damage = 0.0
 	health = maxf(0.0, health - amount)
 	if attacker == main.player:
 		main.on_enemy_damaged(self, amount, headshot)
@@ -305,6 +311,7 @@ func reset(spawn_position: Vector3) -> void:
 	health = 100.0
 	alive = true
 	death_started = false
+	time_since_damage = 0.0
 	collision_layer = 2
 	collision_mask = 1 | 2 | 4
 	velocity = Vector3.ZERO

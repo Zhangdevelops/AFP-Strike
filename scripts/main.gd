@@ -26,6 +26,10 @@ var hud = null
 var hud_layer: CanvasLayer
 var round_number = 1
 var scores = [0, 0]
+var round_wins = [0, 0]
+var match_target = 5
+var match_over = false
+var match_winner = -1
 var round_time = 90.0
 var attack_team = 0
 var interaction_actor = null
@@ -118,6 +122,10 @@ func start_game(selected_map: int, selected_mode: String, selected_difficulty: S
 	difficulty = selected_difficulty
 	round_number = 1
 	scores = [0, 0]
+	round_wins = [0, 0]
+	match_target = 5 if mode == "sd" else 3
+	match_over = false
+	match_winner = -1
 	start_round()
 
 func start_round() -> void:
@@ -418,6 +426,9 @@ func resume_game() -> void:
 		hud.show_game()
 
 func next_round() -> void:
+	if match_over:
+		start_game(map_index, mode, difficulty)
+		return
 	round_number += 1
 	if mode == "tdm":
 		scores = [0, 0]
@@ -496,7 +507,7 @@ func spawn_tracer(start: Vector3, end: Vector3, team: int) -> void:
 func spawn_impact(position: Vector3, tint: Color) -> void:
 	var particles = CPUParticles3D.new()
 	particles.position = position
-	particles.amount = 8
+	particles.amount = maxi(1, int(8.0 * Proc.particle_scale()))
 	particles.lifetime = 0.35
 	particles.one_shot = true
 	particles.explosiveness = 1.0
@@ -517,7 +528,7 @@ func spawn_explosion(position: Vector3) -> void:
 	for i in range(3):
 		var particles = CPUParticles3D.new()
 		particles.position = position + Vector3(0, 0.4, 0)
-		particles.amount = 28
+		particles.amount = maxi(1, int(28.0 * Proc.particle_scale()))
 		particles.lifetime = 0.8 + i * 0.2
 		particles.one_shot = true
 		particles.explosiveness = 1.0
@@ -593,6 +604,7 @@ func on_player_died(actor, attacker = null) -> void:
 	if bomb != null and is_instance_valid(bomb) and bomb.carrier == actor:
 		bomb.drop_bomb(actor.global_position)
 	clear_interaction()
+	notify("YOU WERE ELIMINATED", "warning")
 	speak("Man down! Cover the site!", "AFP")
 	if mode == "tdm":
 		if attacker != null and is_instance_valid(attacker):
@@ -608,6 +620,8 @@ func on_enemy_died(actor, attacker = null) -> void:
 		bomb.drop_bomb(actor.global_position)
 	if actor.team == 0:
 		notify("AFP ALLY DOWN", "warning")
+	elif attacker == player:
+		notify("YOU  ⟶  " + str(actor.display_name), "kill")
 	else:
 		notify("VESPER DOWN", "kill")
 	if attacker != null and is_instance_valid(attacker) and attacker.team != actor.team and mode == "tdm":
@@ -658,6 +672,10 @@ func end_round(winner: int) -> void:
 	state = GameState.ROUND_OVER
 	if mode == "sd":
 		scores[winner] += 1
+	round_wins[winner] += 1
+	if round_wins[winner] >= match_target:
+		match_over = true
+		match_winner = winner
 	clear_interaction()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if hud:

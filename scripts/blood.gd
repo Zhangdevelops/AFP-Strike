@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Proc = preload("res://scripts/procedural.gd")
+
 static func spawn(parent: Node3D, position: Vector3, direction: Vector3, normal: Vector3) -> void:
 	var safe_direction = direction.normalized()
 	if safe_direction.length_squared() < 0.001:
@@ -32,7 +34,7 @@ static func spawn(parent: Node3D, position: Vector3, direction: Vector3, normal:
 static func _burst(parent: Node3D, pos: Vector3, dir: Vector3, config: Dictionary) -> void:
 	var particles = CPUParticles3D.new()
 	particles.position = pos
-	particles.amount = config["amount"]
+	particles.amount = maxi(1, int(float(config["amount"]) * Proc.particle_scale()))
 	particles.lifetime = config["lifetime"]
 	particles.one_shot = true
 	particles.explosiveness = 0.95
