@@ -6,6 +6,7 @@ var main
 var team = 0
 var health = 100.0
 var alive = true
+var time_since_damage = 0.0
 var camera: Camera3D
 var weapon_holder: Node3D
 var weapon_model: Node3D
@@ -151,6 +152,9 @@ func _physics_process(delta: float) -> void:
 	muzzle_timer = maxf(0.0, muzzle_timer - delta)
 	shake_amount = maxf(0.0, shake_amount - delta * 1.8)
 	recoil = move_toward(recoil, 0.0, delta * 0.32)
+	time_since_damage += delta
+	if time_since_damage > 5.0 and health < 100.0:
+		health = minf(100.0, health + 10.0 * delta)
 	if reloading:
 		reload_remaining -= delta
 		if reload_remaining <= 0.0:
@@ -431,6 +435,7 @@ func toggle_sight() -> void:
 func take_damage(amount: float, attacker = null, headshot: bool = false) -> void:
 	if not alive:
 		return
+	time_since_damage = 0.0
 	health = maxf(0.0, health - amount)
 	main.on_player_damaged(amount, attacker, headshot)
 	if health <= 0.0:
@@ -470,6 +475,7 @@ func reset(spawn_position: Vector3) -> void:
 	global_position = spawn_position
 	health = 100.0
 	alive = true
+	time_since_damage = 0.0
 	collision_layer = 2
 	collision_mask = 1 | 2 | 4
 	velocity = Vector3.ZERO

@@ -41,3 +41,25 @@ The pause menu includes HUD scale, color theme, weapon optic selection, and X/Y 
 - Reference-inspired AK, M4, and pistol models with distinct furniture and sights
 - Circular, icon-only touch buttons with customizable positions
 - NPC navigation, target memory, separation, and obstacle avoidance
+
+## V2 upgrades
+
+- Match series: Search & Destroy is first to 5 round wins, Team Deathmatch is first to 3; the round panel shows the match score and offers a new match when it ends
+- Health regeneration for player and AI 5 seconds after taking damage
+- In-game HUD health bar with color states and a match score readout
+- Redetailed main menu (logo, labeled mode/difficulty selectors) and styled buttons; pause menu gains touch-control and fullscreen toggles
+- Kill feed shows player eliminations by name
+- Performance: weapon stats are cached instead of rebuilt every AI frame, world materials no longer mutate shared cached materials, redundant per-frame HUD redraws removed
+- Android: landscape orientation locked, MSAA/SSAA/anisotropic filtering reduced on mobile, particle counts scaled down on mobile devices
+
+## Tests
+
+Headless smoke tests (Godot 4.2+, no display needed):
+
+```bash
+godot --headless --path . --script tests/smoke_test.gd
+godot --headless --path . --script tests/smoke_test_v2.gd
+godot --headless --path . --script tests/smoke_test_soak.gd
+```
+
+They cover menu/round flow, combat, bomb plant/defuse/explosion, match progression, regeneration, and a full AI round simulation.

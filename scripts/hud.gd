@@ -37,6 +37,11 @@ var optic_option: OptionButton
 var default_hud_positions: Dictionary = {}
 var custom_hud_positions: Dictionary = {}
 var updating_optic_options = false
+var health_bar: ProgressBar
+var health_bar_fill: StyleBoxFlat
+var score_label: Label
+var next_button: Button
+var was_playing = false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -77,6 +82,25 @@ func style_panel(panel: PanelContainer) -> void:
 func style_button(button: Button) -> void:
 	button.custom_minimum_size = Vector2(360, 48)
 	button.add_theme_font_size_override("font_size", 18)
+	var normal = StyleBoxFlat.new()
+	normal.bg_color = Color(0.05, 0.09, 0.14, 0.95)
+	normal.border_color = Color(0.35, 0.55, 0.75, 0.9)
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(6)
+	normal.content_margin_left = 18
+	normal.content_margin_right = 18
+	var hover = normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.10, 0.20, 0.30, 1.0)
+	hover.border_color = Color(0.55, 0.75, 1.0, 1.0)
+	var pressed = normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.16, 0.32, 0.45, 1.0)
+	pressed.border_color = Color(0.75, 0.88, 1.0, 1.0)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_color_override("font_color", Color("#eef6ff"))
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	button.add_theme_color_override("font_pressed_color", Color.WHITE)
 
 func build_menu() -> void:
 	var center = CenterContainer.new()
@@ -89,20 +113,32 @@ func build_menu() -> void:
 	var box = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	menu_panel.add_child(box)
+	var logo = TextureRect.new()
+	if ResourceLoader.exists("res://afp_strike_logo.svg"):
+		logo.texture = load("res://afp_strike_logo.svg")
+	logo.custom_minimum_size = Vector2(0, 96)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(logo)
 	var title = make_label("AFP STRIKE", 48, Color("#eef6ff"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
-	var subtitle = make_label("GODOT 4  //  TACTICAL EDITION", 17, Color("#8fb7e8"))
+	var subtitle = make_label("V2  //  TACTICAL EDITION", 17, Color("#8fb7e8"))
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(subtitle)
 	var spacer = Control.new()
 	spacer.custom_minimum_size = Vector2(0, 8)
 	box.add_child(spacer)
+	var mode_label = make_label("GAME MODE", 14, Color("#a9b8c9"))
+	box.add_child(mode_label)
 	mode_option = OptionButton.new()
 	mode_option.add_item("SEARCH & DESTROY", 0)
 	mode_option.add_item("TEAM DEATHMATCH", 1)
 	mode_option.custom_minimum_size = Vector2(360, 44)
 	box.add_child(mode_option)
+	var difficulty_label = make_label("DIFFICULTY", 14, Color("#a9b8c9"))
+	box.add_child(difficulty_label)
 	difficulty_option = OptionButton.new()
 	difficulty_option.add_item("EASY", 0)
 	difficulty_option.add_item("MEDIUM", 1)
@@ -125,7 +161,7 @@ func build_menu() -> void:
 	style_button(highland)
 	highland.pressed.connect(func(): main.start_game(1, selected_mode(), selected_difficulty()))
 	box.add_child(highland)
-	var controls = make_label("WASD MOVE  •  MOUSE AIM/FIRE  •  RMB ADS  •  R RELOAD\nE HOLD PLANT/DEFUSE  •  1–6 WEAPONS  •  H OPTIC  •  ESC PAUSE", 14, Color("#a9b8c9"))
+	var controls = make_label("WASD MOVE  •  MOUSE AIM/FIRE  •  RMB ADS  •  R RELOAD\nE HOLD PLANT/DEFUSE  •  1–6 WEAPONS  •  H OPTIC  •  ESC PAUSE\nSD: FIRST TO 5 ROUNDS  •  TDM: FIRST TO 3", 14, Color("#a9b8c9"))
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(controls)
 
@@ -163,6 +199,17 @@ func build_pause() -> void:
 	style_button(menu)
 	menu.pressed.connect(func(): main.return_to_menu())
 	box.add_child(menu)
+	var touch_pause = CheckButton.new()
+	touch_pause.text = "TOUCH CONTROLS"
+	touch_pause.button_pressed = touch_controls.enabled
+	touch_pause.toggled.connect(func(pressed): touch_controls.set_enabled(pressed))
+	box.add_child(touch_pause)
+	if not OS.has_feature("web"):
+		var fullscreen = CheckButton.new()
+		fullscreen.text = "FULLSCREEN"
+		fullscreen.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		fullscreen.toggled.connect(func(pressed): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if pressed else DisplayServer.WINDOW_MODE_WINDOWED))
+		box.add_child(fullscreen)
 	var hud_scale_label = make_label("HUD SCALE", 16, Color("#a9b8c9"))
 	box.add_child(hud_scale_label)
 	var hud_scale_slider = HSlider.new()
@@ -235,11 +282,11 @@ func build_round_panel() -> void:
 	round_result_label = make_label("ROUND COMPLETE", 36, Color("#eef6ff"))
 	round_result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(round_result_label)
-	var next = Button.new()
-	next.text = "NEXT ROUND"
-	style_button(next)
-	next.pressed.connect(func(): main.next_round())
-	box.add_child(next)
+	next_button = Button.new()
+	next_button.text = "NEXT ROUND"
+	style_button(next_button)
+	next_button.pressed.connect(func(): main.next_round())
+	box.add_child(next_button)
 	var menu = Button.new()
 	menu.text = "MAIN MENU"
 	style_button(menu)
@@ -255,9 +302,28 @@ func build_game_hud() -> void:
 	health_label = make_label("100 HP", 24, Color("#eef6ff"))
 	health_label.position = Vector2(24, 20)
 	game_root.add_child(health_label)
+	health_bar = ProgressBar.new()
+	health_bar.position = Vector2(26, 56)
+	health_bar.size = Vector2(220, 14)
+	health_bar.max_value = 100.0
+	health_bar.value = 100.0
+	health_bar.show_percentage = false
+	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bar_background = StyleBoxFlat.new()
+	bar_background.bg_color = Color(0.02, 0.04, 0.07, 0.85)
+	bar_background.set_corner_radius_all(4)
+	health_bar_fill = StyleBoxFlat.new()
+	health_bar_fill.bg_color = Color("#4ade80")
+	health_bar_fill.set_corner_radius_all(4)
+	health_bar.add_theme_stylebox_override("background", bar_background)
+	health_bar.add_theme_stylebox_override("fill", health_bar_fill)
+	game_root.add_child(health_bar)
 	round_label = make_label("ROUND 1", 18, Color("#8fb7e8"))
-	round_label.position = Vector2(24, 52)
+	round_label.position = Vector2(24, 80)
 	game_root.add_child(round_label)
+	score_label = make_label("ROUNDS  0 — 0", 16, Color("#ffd47a"))
+	score_label.position = Vector2(24, 106)
+	game_root.add_child(score_label)
 	timer_label = make_label("90.0", 30, Color("#f4f8ff"))
 	timer_label.position = Vector2(580, 18)
 	timer_label.size = Vector2(120, 40)
@@ -334,8 +400,8 @@ func apply_hud_scale() -> void:
 
 func hud_scaled_controls() -> Array:
 	return [
-		health_label, round_label, timer_label, objective_label, weapon_label,
-		ammo_label, feed_label, subtitle_label, interaction_label, interaction_bar
+		health_label, health_bar, round_label, score_label, timer_label, objective_label,
+		weapon_label, ammo_label, feed_label, subtitle_label, interaction_label, interaction_bar
 	]
 
 func apply_hud_theme() -> void:
@@ -486,7 +552,13 @@ func show_pause() -> void:
 	refresh_optic_options()
 
 func show_round_over(winner: int, scores: Array) -> void:
-	round_result_label.text = ("AFP STRIKE WINS" if winner == 0 else "VESPER WINS") + "\n" + str(scores[0]) + "  —  " + str(scores[1])
+	var match_score = "ROUNDS  " + str(main.round_wins[0]) + "  —  " + str(main.round_wins[1])
+	if main.match_over:
+		round_result_label.text = ("AFP STRIKE WINS THE MATCH" if winner == 0 else "VESPER WINS THE MATCH") + "\n" + match_score
+		next_button.text = "NEW MATCH"
+	else:
+		round_result_label.text = ("AFP STRIKE TAKES ROUND " if winner == 0 else "VESPER TAKES ROUND ") + str(main.round_number) + "\n" + match_score
+		next_button.text = "NEXT ROUND"
 	round_panel.visible = true
 	pause_panel.visible = false
 	touch_controls.set_active(false)
@@ -534,7 +606,15 @@ func _process(delta: float) -> void:
 	if game_root.visible and main.player != null and is_instance_valid(main.player):
 		var player = main.player
 		health_label.text = str(int(player.health)) + " HP"
+		health_bar.value = player.health
+		if player.health > 50.0:
+			health_bar_fill.bg_color = Color("#4ade80")
+		elif player.health > 25.0:
+			health_bar_fill.bg_color = Color("#facc15")
+		else:
+			health_bar_fill.bg_color = Color("#ef4444")
 		round_label.text = "ROUND " + str(main.round_number) + "  //  " + main.mode.to_upper()
+		score_label.text = "ROUNDS  " + str(main.round_wins[0]) + "  —  " + str(main.round_wins[1]) + "  //  FIRST TO " + str(main.match_target)
 		if main.mode == "sd" and main.bomb != null and is_instance_valid(main.bomb):
 			if main.bomb.planted:
 				timer_label.text = str(snappedf(main.bomb.timer, 0.1))
@@ -559,7 +639,10 @@ func _process(delta: float) -> void:
 		else:
 			interaction_label.text = ""
 			interaction_bar.value = 0
-	queue_redraw()
+	var playing = main.is_playing()
+	if playing or was_playing:
+		queue_redraw()
+	was_playing = playing
 
 func is_scope_active() -> bool:
 	return main.player != null and is_instance_valid(main.player) and main.player.current_optic == "scope" and main.player.ads_blend > 0.65

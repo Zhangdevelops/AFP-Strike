@@ -2,6 +2,7 @@ extends RefCounted
 
 static var _pbr_texture_cache: Dictionary = {}
 static var _cloud_texture_cache = null
+static var _weapon_data_cache: Array = []
 
 static func color(hex: String) -> Color:
 	return Color.html(hex)
@@ -104,11 +105,14 @@ static func textured_material(base: Color, accent: Color, kind: int, roughness: 
 	return mat
 
 static func world_material(base: Color, accent: Color, kind: int, roughness: float, metallic: float, scale: float) -> StandardMaterial3D:
-	var mat = textured_material(base, accent, kind, roughness, metallic)
+	var mat = textured_material(base, accent, kind, roughness, metallic).duplicate() as StandardMaterial3D
 	mat.uv1_triplanar = true
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3(scale, scale, scale)
 	return mat
+
+static func particle_scale() -> float:
+	return 0.5 if OS.has_feature("mobile") else 1.0
 
 static func _hash2(x: int, y: int, seed_value: int) -> float:
 	var value = sin(float(x) * 127.1 + float(y) * 311.7 + float(seed_value) * 74.7) * 43758.5453
@@ -321,7 +325,9 @@ static func label(parent: Node3D, node_name: String, text: String, pos: Vector3,
 	return item
 
 static func weapon_data() -> Array:
-	return [
+	if not _weapon_data_cache.is_empty():
+		return _weapon_data_cache
+	_weapon_data_cache = [
 		{"name": "AK-47", "kind": "ak", "damage": 34.0, "rate": 0.105, "mag": 30, "reserve": 120, "reload": 2.2, "spread": 0.018, "recoil": 0.025, "range": 90.0, "auto": true, "pellets": 1, "zoom": 1.15, "optics": ["iron", "holo"], "default_optic": "holo"},
 		{"name": "M4A1", "kind": "m4", "damage": 26.0, "rate": 0.075, "mag": 30, "reserve": 150, "reload": 1.9, "spread": 0.012, "recoil": 0.016, "range": 100.0, "auto": true, "pellets": 1, "zoom": 1.25, "optics": ["iron", "holo", "scope"], "default_optic": "holo", "scope_zoom": 2.4},
 		{"name": "MP5", "kind": "smg", "damage": 20.0, "rate": 0.065, "mag": 30, "reserve": 150, "reload": 1.7, "spread": 0.014, "recoil": 0.012, "range": 65.0, "auto": true, "pellets": 1, "zoom": 1.1, "optics": ["iron", "holo"], "default_optic": "holo"},
@@ -329,6 +335,7 @@ static func weapon_data() -> Array:
 		{"name": "M14 DMR", "kind": "dmr", "damage": 65.0, "rate": 0.42, "mag": 10, "reserve": 60, "reload": 2.4, "spread": 0.006, "recoil": 0.045, "range": 140.0, "auto": false, "pellets": 1, "zoom": 2.2, "optics": ["iron", "scope"], "default_optic": "scope", "scope_zoom": 3.2},
 		{"name": "M9 Sidearm", "kind": "pistol", "damage": 28.0, "rate": 0.22, "mag": 15, "reserve": 75, "reload": 1.5, "spread": 0.02, "recoil": 0.02, "range": 55.0, "auto": false, "pellets": 1, "zoom": 1.1, "optics": ["iron"], "default_optic": "iron"}
 	]
+	return _weapon_data_cache
 
 static func capsule_between(parent: Node3D, node_name: String, start: Vector3, end: Vector3, radius: float, mat: Material) -> MeshInstance3D:
 	var delta = end - start
